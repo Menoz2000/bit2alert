@@ -1,0 +1,123 @@
+\section{ARP e Neighbor Discovery}\label{sec:arp-e-neighbor-discovery}
+
+ARP traduce un indirizzo IP della propria rete nel \hyperref[sub:l-indirizzo-mac]{MAC} corrispondente. Basta una domanda in broadcast e una risposta in unicast; il risultato resta in cache per un po'.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/05-scambio-arp}
+  \caption{Scambio ARP: request in broadcast, reply in unicast}
+  \label{fig:scambio-arp}
+\end{figure}
+
+Tutti ricevono la domanda, ma risponde solo chi ha l'IP cercato. Il \hyperref[sec:gateway-e-routing]{gateway}, già che c'è, impara anche il MAC del PC.
+
+\subsection{Quando serve ARP}\phantomsection\label{sub:quando-serve-arp}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Destinazione locale} (stessa \hyperref[sec:subnetting-passo-per-passo]{subnet}): l'host chiede il MAC della destinazione stessa.
+\item
+  \textbf{Destinazione remota}: l'host chiede il MAC del \textbf{gateway}, non della destinazione. È una classica domanda da colloquio.
+\item
+  ARP vale solo dentro il \hyperref[sub:domini-di-collisione-e-di-broadcast]{dominio di broadcast} e non attraversa mai un router.
+\end{itemize}
+
+\subsection{Il pacchetto ARP (28 byte su Ethernet e IPv4)}\phantomsection\label{sub:il-pacchetto-arp-28-byte-su}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Byte
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nella richiesta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nella risposta
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Hardware type & 2 & 1 (\hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet}) & 1 \\
+Protocol type & 2 & 0x0800 (\hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}) & 0x0800 \\
+Lunghezze HLEN / PLEN & 1 + 1 & 6 / 4 & 6 / 4 \\
+Operation & 2 & 1 = request & 2 = reply \\
+Sender MAC & 6 & 00:1a:2b:3c:4d:5e (il PC) & 00:50:56:11:22:33 (il gateway) \\
+Sender IP & 4 & 192.0.2.105 & 192.0.2.1 \\
+Target MAC & 6 & 00:00:00:00:00:00, ancora sconosciuto & 00:1a:2b:3c:4d:5e \\
+Target IP & 4 & 192.0.2.1 & 192.0.2.105 \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  La richiesta viaggia in un frame con destinazione ff:ff:ff:ff:ff:ff ed \hyperref[sub:il-frame-ethernet-ii]{EtherType} 0x0806; la risposta in un frame unicast. Entrambe vengono completate con 18 byte di riempimento.
+\item
+  Wireshark le riassume così: ``Who has 192.0.2.1? Tell 192.0.2.105'' e ``192.0.2.1 is at 00:50:56:11:22:33''.
+\item
+  Chi riceve una richiesta destinata a sé registra a sua volta il MAC del mittente: probabilmente dovrà rispondergli.
+\end{itemize}
+
+\subsection{La cache ARP}\phantomsection\label{sub:la-cache-arp}
+
+\begin{itemize}
+\tightlist
+\item
+  Su Linux si legge con \texttt{ip\ neigh}. Gli stati principali sono REACHABLE (confermato di recente), STALE (da riverificare al prossimo uso), FAILED (nessuna risposta) e PERMANENT (statico). Su Windows: \texttt{arp\ -a} o \texttt{Get-NetNeighbor}.
+\item
+  Le voci dinamiche durano da qualche decina di secondi a qualche minuto, a seconda del sistema.
+\item
+  Una voce statica si crea con \texttt{ip\ neigh\ add\ 192.0.2.1\ lladdr\ 00:50:56:11:22:33\ dev\ eth0\ nud\ permanent} oppure con il vecchio \texttt{arp\ -s}.
+\item
+  \texttt{arping} invia richieste ARP e mostra chi risponde. Con \texttt{arping\ -D} verifica se un indirizzo è già occupato.
+\end{itemize}
+
+\subsection{Varianti da conoscere}\phantomsection\label{sub:varianti-da-conoscere}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Gratuitous ARP}: un host annuncia il proprio indirizzo senza che nessuno l'abbia chiesto (indirizzo mittente e destinatario coincidono). Serve ad aggiornare le cache degli altri dopo un cambio di IP o quando un IP virtuale passa a un altro server (failover).
+\item
+  \textbf{ARP probe} (RFC 5227): indirizzo mittente 0.0.0.0 e indirizzo cercato quello da verificare. Lo usano il client \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} dopo l'ACK (\modref{mod:dhcp-lo-scambio-dora-pacchetto-per}{mod:dhcp-lo-scambio-dora-pacchetto-per}) e \hyperref[sec:apipa-quando-nessun-server-risponde]{APIPA}.
+\item
+  \textbf{Proxy ARP}: un router risponde con il proprio MAC per indirizzi che stanno su un'altra rete. Fa funzionare host configurati male, ma nasconde il problema.
+\item
+  \textbf{Nessuna risposta}: se nessuno risponde (host spento o \hyperref[sub:maschera-e-notazione-cidr]{maschera} sbagliata), dopo qualche tentativo il sistema segnala ``Destination host unreachable''. Questo messaggio lo genera il tuo stesso PC, non un router.
+\end{itemize}
+
+\subsection{Perché ARP è fragile: l'ARP spoofing (MITRE T1557.002)}\phantomsection\label{sub:perche-arp-e-fragile-l-arp}
+
+\begin{itemize}
+\tightlist
+\item
+  ARP non ha autenticazione e non ha il concetto di sessione: chiunque può inviare una risposta, anche non richiesta, e le cache la accettano.
+\item
+  Un attacco classico, facile da riprodurre in laboratorio con bettercap: eve manda ad alice risposte false (``l'IP del gateway è al MAC di eve'') e al gateway altre risposte false (``l'IP di alice è al MAC di eve''). Tutto il traffico passa da eve in entrambe le direzioni; eve lo inoltra (ip\_forward) e nessuno si accorge di nulla. A fine attacco eve ripristina le cache corrette per non lasciare tracce.
+\item
+  I segnali: lo stesso MAC associato a più IP, il MAC del gateway che cambia, raffiche di ARP reply non richieste. Strumenti come arpwatch, \hyperref[sec:leggere-i-log-dns-log-e]{Zeek} o un \hyperref[sub:che-cosa-guarda-un-firewall]{IDS} li rilevano.
+\item
+  Le difese: \textbf{\hyperref[sec:attacchi-a-dhcp]{Dynamic ARP Inspection}} sugli \hyperref[sub:come-impara-uno-switch]{switch} (usa la tabella del DHCP snooping), voci statiche per gli apparati critici, \hyperref[sub:dmz-e-segmentazione]{segmentazione}, e cifratura end-to-end (\hyperref[sec:il-certificato-dentro-tls-1-3]{TLS}, SSH), che rende visibile o inutile l'intercettazione.
+\end{itemize}
+
+\subsection{IPv6: Neighbor Discovery al posto di ARP}\phantomsection\label{sub:ipv6-neighbor-discovery-al-posto-di}
+
+\begin{itemize}
+\tightlist
+\item
+  \hyperref[sec:ipv6-in-breve]{IPv6} non ha ARP: usa NDP, basato su ICMPv6.
+\item
+  \textbf{Neighbor Solicitation} (tipo 135) e \textbf{Neighbor Advertisement} (tipo 136) fanno il lavoro di request e reply. La domanda non va in broadcast ma a un indirizzo multicast ``solicited-node'', ff02::1:ffXX:XXXX, costruito con gli ultimi 24 bit dell'indirizzo cercato: la ricevono solo pochissimi host.
+\item
+  \textbf{Router Solicitation} (133) e \textbf{\hyperref[sec:ipv6-slaac-e-dhcpv6]{Router Advertisement}} (134) servono a scoprire router e prefissi (\modref{mod:dhcp-ciclo-di-vita-del-lease}{mod:dhcp-ciclo-di-vita-del-lease}).
+\item
+  \textbf{Duplicate Address Detection} è l'equivalente dell'\hyperref[sub:varianti-da-conoscere]{ARP probe}.
+\item
+  Le debolezze sono le stesse di ARP (annunci falsi, Router Advertisement malevoli); le difese sono RA Guard e il filtraggio sugli switch.
+\end{itemize}

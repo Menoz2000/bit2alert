@@ -1,0 +1,121 @@
+\section{NAT e PAT}\label{sec:nat-e-pat}
+
+Il NAT permette a molti host con \hyperref[sub:indirizzi-speciali-da-riconoscere-a-colpo]{indirizzi privati} di uscire su Internet con un solo indirizzo pubblico. Il router riscrive indirizzi e porte e ricorda ogni traduzione in una tabella.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/06-nat-pat}
+  \caption{NAT con PAT: due PC, un IP pubblico}
+  \label{fig:nat-con-pat}
+\end{figure}
+
+Visti da Internet, i due PC sono lo stesso indirizzo 198.51.100.7: li distingue solo la porta, e solo il router sa a chi corrisponde ciascuna.
+
+\subsection{Perché esiste}\phantomsection\label{sub:perche-esiste}
+
+Gli indirizzi \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} pubblici sono finiti da anni, e quelli privati non sono instradati su Internet. Il NAT condivide pochi indirizzi pubblici tra molti dispositivi. Come effetto collaterale nasconde la struttura interna della rete, ma non è un \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall}.
+
+\subsection{Source NAT con PAT, passo per passo}\phantomsection\label{sub:source-nat-con-pat-passo-per}
+
+Scenario d'esempio: la LAN 192.168.1.0/24 esce dal router R, che ha l'indirizzo pubblico 198.51.100.7. PC1 (192.168.1.106) e PC2 (192.168.1.10) aprono una connessione \hyperref[sec:http-in-breve]{HTTPS} verso 203.0.113.10, ed entrambi usano per caso la porta sorgente 52000.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  PC1 invia 192.168.1.106:52000 → 203.0.113.10:443.
+\item
+  R sostituisce il mittente con il proprio indirizzo pubblico: 198.51.100.7:52000 → 203.0.113.10:443. Ricalcola i checksum IP e \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} e registra la traduzione.
+\item
+  PC2 invia 192.168.1.10:52000 → 203.0.113.10:443. La porta pubblica 52000 è già occupata, quindi R usa la 52001: è la \textbf{PAT} (Port Address Translation), detta anche NAT overload o masquerade.
+\item
+  Le risposte arrivano a 198.51.100.7:52000 e a 198.51.100.7:52001. R le cerca in tabella, riscrive la destinazione e le consegna al PC giusto.
+\end{enumerate}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2895}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2807}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2544}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1754}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Lato interno
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lato pubblico
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Destinazione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Protocollo
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+192.168.1.106:52000 & 198.51.100.7:52000 & 203.0.113.10:443 & TCP \\
+192.168.1.10:52000 & 198.51.100.7:52001 & 203.0.113.10:443 & TCP \\
+\end{longtable}
+
+Le voci scadono: per TCP poco dopo la chiusura della connessione, per \hyperref[sec:udp-campo-per-campo]{UDP} dopo un timeout di decine di secondi o pochi minuti. Per questo le applicazioni UDP inviano pacchetti di keepalive.
+
+\subsection{Destination NAT e port forwarding}\phantomsection\label{sub:destination-nat-e-port-forwarding}
+
+Per rendere raggiungibile un server interno, il router traduce le connessioni in arrivo. Per esempio 198.51.100.7:2222 diventa 192.168.1.106:22: un host esterno raggiunge così via SSH un server interno, passando dall'IP pubblico del firewall.
+
+Con \hyperref[sub:iptables-tabelle-e-catene-come-nel]{iptables}:
+
+\begin{codice}
+# SNAT (masquerade): la LAN esce con l'IP dell'interfaccia pubblica eth2
+iptables -t nat -A POSTROUTING -o eth2 -s 192.168.1.0/24 -j MASQUERADE
+
+# DNAT: la porta 2222 dell'IP pubblico porta alla porta 22 di local1
+iptables -t nat -A PREROUTING -i eth2 -p tcp --dport 2222 -j DNAT --to-destination 192.168.1.106:22
+
+# Il filtro deve comunque lasciar passare quel traffico
+iptables -A FORWARD -i eth2 -p tcp -d 192.168.1.106 --dport 22 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+
+# La tabella delle connessioni tracciate
+conntrack -L
+\end{codice}
+
+\subsection{Varianti}\phantomsection\label{sub:varianti}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{NAT statico 1:1}: un IP pubblico per un IP privato.
+\item
+  \textbf{CGNAT}: l'operatore mette più clienti dietro il proprio NAT, usando il blocco 100.64.0.0/10. Il cliente non ha un IP pubblico tutto suo.
+\item
+  \textbf{Hairpin NAT}: un client interno raggiunge un server interno usando il suo IP pubblico.
+\item
+  \textbf{\hyperref[sub:convivenza-con-ipv4]{NAT64}}: traduzione tra \hyperref[sec:ipv6-in-breve]{IPv6} e IPv4 (\secref{sec:ipv6-in-breve}{sec:ipv6-in-breve}).
+\end{itemize}
+
+\subsection{Effetti collaterali}\phantomsection\label{sub:effetti-collaterali}
+
+\begin{itemize}
+\tightlist
+\item
+  Senza \hyperref[sub:destination-nat-e-port-forwarding]{port forwarding} nessuno può aprire connessioni verso l'interno. Sembra una protezione, ma UPnP può aprire porte in automatico, e un malware interno può comunque uscire.
+\item
+  I protocolli che scrivono indirizzi IP dentro il contenuto, come FTP attivo e SIP, si rompono. Servono moduli appositi del router (ALG).
+\item
+  Le applicazioni peer-to-peer e le videochiamate devono usare tecniche di attraversamento del NAT (STUN, TURN, ICE).
+\end{itemize}
+
+\subsection{Che cosa significa per un SOC}\phantomsection\label{sub:che-cosa-significa-per-un-soc}
+
+Dietro un NAT l'IP interno si perde. Se arriva una segnalazione esterna (``attacco da 198.51.100.7, porta 52001, alle 14:03:12''), per risalire al colpevole servono tre anelli:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il \textbf{log del NAT}: IP pubblico, porta e orario portano all'IP interno 192.168.1.10.
+\item
+  Il \textbf{log del \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}}: IP interno e orario portano a \hyperref[sub:l-indirizzo-mac]{MAC} e nome host.
+\item
+  L'\textbf{inventario} o il log di autenticazione: dal dispositivo all'utente.
+\end{enumerate}
+
+Senza la porta sorgente e senza orologi sincronizzati (NTP) la catena si spezza, soprattutto con il \hyperref[sub:varianti]{CGNAT}, dove lo stesso IP pubblico è condiviso da migliaia di persone.

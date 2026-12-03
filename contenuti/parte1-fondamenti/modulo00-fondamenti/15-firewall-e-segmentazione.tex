@@ -1,0 +1,142 @@
+\section{Firewall, segmentazione e controllo d'accesso}\label{sec:firewall-segmentazione-e-controllo-d-accesso}
+
+Le tre sezioni che seguono completano i fondamenti con ciò che circonda il pacchetto in una rete aziendale: chi lo filtra, come attraversa Internet dentro un tunnel e quale protocollo applicativo trasporta quasi sempre. Un firewall decide quali pacchetti passano confrontandoli con un elenco di regole; la \hyperref[sub:dmz-e-segmentazione]{segmentazione} decide fin dove può arrivare chi è già dentro.
+
+\subsection{Che cosa guarda un firewall}\phantomsection\label{sub:che-cosa-guarda-un-firewall}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2700}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2600}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2600}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Decide in base a
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Limite
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Stateless (packet filter) & Ogni pacchetto da solo: IP, protocollo, porte, flag \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} & ACL di un router, regole senza stato & Per far tornare le risposte deve lasciare aperte tutte le \hyperref[sub:le-porte]{porte effimere} \\
+Stateful & Anche lo stato della connessione, ricordato in una tabella & \hyperref[sub:iptables-tabelle-e-catene-come-nel]{iptables} e nftables con conntrack, quasi tutti i firewall moderni & Non sa che cosa c'è dentro il traffico \\
+Di nuova generazione (NGFW) & Anche l'applicazione riconosciuta, l'utente, la categoria dell'URL; può ispezionare il \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} & Palo Alto, Fortinet, Check Point & Costo, e il TLS va decifrato per vedere il contenuto \\
+WAF & Le richieste \hyperref[sec:http-in-breve]{HTTP} verso un'applicazione web & ModSecurity, i WAF delle \hyperref[sub:proxy-reverse-proxy-e-cdn]{CDN} & Protegge solo il web \\
+Firewall dell'host & Il traffico di un singolo computer, anche per processo & Windows Defender Firewall, nftables, ufw & Un malware con privilegi di amministratore può modificarlo \\
+\end{longtable}
+
+Un firewall \textbf{stateful} registra ogni connessione con la sua \hyperref[sub:socket-e-quintupla]{quintupla} e lo stato TCP (\secref{sub:gli-stati-di-una-connessione}{sec:tcp-connessione-affidabilita-e-chiusura}). Così la regola ``la LAN può uscire'' basta da sola: le risposte rientrano perché appartengono a una connessione già nota (stato ESTABLISHED), e anche gli errori \hyperref[sec:icmp-ping-e-traceroute]{ICMP} collegati, come il ``fragmentation needed'' del \hyperref[sub:path-mtu-discovery-e-il-buco]{Path MTU Discovery}, passano come RELATED. Per \hyperref[sec:udp-campo-per-campo]{UDP}, che non ha connessioni, una ``connessione'' è uno scambio con la stessa quintupla entro un timeout. Accanto ai firewall lavorano spesso gli \textbf{IDS} e gli \textbf{IPS} (Suricata, Snort), che cercano nel traffico firme di attacchi noti: l'IDS segnala, l'IPS blocca.
+
+\subsection{Le regole: ordine, azioni e negazione implicita}\phantomsection\label{sub:le-regole-ordine-azioni-e-negazione}
+
+\begin{itemize}
+\tightlist
+\item
+  Le regole si leggono dall'alto in basso e vince \textbf{la prima} che corrisponde. Una regola troppo larga messa in alto rende inutili tutte quelle sotto.
+\item
+  \textbf{ACCEPT} lascia passare. \textbf{DROP} scarta in silenzio: per uno scanner la porta risulta ``filtered''. \textbf{REJECT} scarta e risponde, con un ICMP o con un RST: la porta risulta ``closed''.
+\item
+  \textbf{Negazione implicita} (default deny): tutto ciò che non è esplicitamente consentito è vietato. È l'unica policy sensata.
+\item
+  \textbf{Filtrare anche in uscita} (egress filtering): solo il \hyperref[sec:gli-attori-2]{resolver} interno può interrogare \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} esterni, solo il proxy può uscire su 80 e 443. Un malware che prova a parlare direttamente con Internet, o a usare DNS esterni o \hyperref[sec:dns-cifrato]{DoH} (\modref{sec:dns-cifrato}{mod:dnssec-e-dns-cifrato}), viene bloccato e, soprattutto, registrato nei log.
+\item
+  \textbf{Anti-spoofing}: scartare in ingresso i pacchetti che arrivano da Internet con un mittente privato o interno, e in uscita quelli con un mittente che non è della propria rete (\hyperref[sub:udp-e-sicurezza]{BCP 38}).
+\end{itemize}
+
+\subsection{iptables: tabelle e catene}\phantomsection\label{sub:iptables-tabelle-e-catene-come-nel}
+
+Su Linux il firewall classico è iptables. Le regole stanno in \textbf{tabelle}, ognuna con le sue \textbf{catene}, cioè i punti del percorso del pacchetto in cui le regole vengono applicate:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5600}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Catena
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Quando si applica
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tabelle tipiche
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+PREROUTING & Appena il pacchetto arriva, prima della decisione di routing & nat (\hyperref[sub:destination-nat-e-port-forwarding]{DNAT}, \secref{sub:destination-nat-e-port-forwarding}{sec:nat-e-pat}), mangle \\
+INPUT & Il pacchetto è destinato al firewall stesso & filter \\
+FORWARD & Il pacchetto attraversa il firewall da una rete all'altra & filter \\
+OUTPUT & Il pacchetto è generato dal firewall & filter, nat \\
+POSTROUTING & Appena prima di uscire dall'interfaccia & nat (\hyperref[sub:source-nat-con-pat-passo-per]{SNAT} e masquerade) \\
+\end{longtable}
+
+Un pacchetto in transito percorre PREROUTING → decisione di routing → FORWARD → POSTROUTING. Un insieme di regole minimo (eth0 verso Internet, eth1 verso la DMZ, eth2 verso la LAN):
+
+\begin{codice}
+iptables -P FORWARD DROP                 # negazione implicita sul traffico in transito
+iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Internet può raggiungere solo il server web nella DMZ, sulla 443
+iptables -A FORWARD -i eth0 -o eth1 -p tcp -d 10.0.1.10 --dport 443 -m conntrack --ctstate NEW -j ACCEPT
+
+# La LAN può aprire connessioni verso Internet
+iptables -A FORWARD -i eth2 -o eth0 -s 192.168.1.0/24 -m conntrack --ctstate NEW -j ACCEPT
+
+# Prima del DROP finale, registra ciò che viene scartato
+iptables -A FORWARD -j LOG --log-prefix "FW-DROP "
+
+iptables -L -n -v --line-numbers         # elenca le regole con i contatori
+\end{codice}
+
+Sulle distribuzioni recenti il comando iptables è un'interfaccia verso \textbf{nftables}, il nuovo motore del kernel: le stesse regole si vedono con \texttt{nft\ list\ ruleset}.
+
+\subsection{DMZ e segmentazione}\phantomsection\label{sub:dmz-e-segmentazione}
+
+\begin{itemize}
+\tightlist
+\item
+  La \textbf{DMZ} (zona demilitarizzata) è una rete intermedia per i servizi che devono essere raggiungibili da Internet: sito web, posta, DNS \hyperref[sec:gli-attori-2]{autoritativo} pubblico. Da Internet si arriva solo lì; dalla DMZ verso la LAN, di norma, nulla. Uno schema classico usa due firewall: uno interno tra LAN e DMZ e uno esterno tra DMZ e Internet.
+\item
+  \textbf{Segmentazione interna}: \hyperref[sec:subnetting-passo-per-passo]{subnet} e \hyperref[sub:vlan-e-802-1q]{VLAN} diverse per utenti, server, stampanti, telefoni, ospiti, rete di gestione degli apparati, con un firewall tra l'una e l'altra. Un PC infetto non può così raggiungere direttamente i server o le altre postazioni: è la principale difesa contro il \textbf{movimento laterale} (MITRE TA0008).
+\item
+  \textbf{Reti industriali (OT)}: macchinari, PLC e sistemi di supervisione stanno in segmenti separati da quelli d'ufficio, con passaggi controllati tra le zone, secondo il modello a zone e condotti della norma IEC 62443. È uno dei temi su cui la direttiva NIS2 chiede più attenzione alle aziende manifatturiere.
+\item
+  \textbf{Zero trust}: nessuna fiducia per il solo fatto di trovarsi ``dentro'' la rete. Ogni accesso viene autenticato e autorizzato in base all'identità dell'utente e allo stato del dispositivo, spesso con il \hyperref[sub:il-tls-reciproco-mtls]{TLS reciproco}. La microsegmentazione porta lo stesso principio fino al singolo server o container.
+\end{itemize}
+
+\subsection{Chi entra nella rete: 802.1X e NAC}\phantomsection\label{sub:chi-entra-nella-rete-802-1x}
+
+\begin{itemize}
+\tightlist
+\item
+  Con \textbf{802.1X} la porta dello \hyperref[sub:come-impara-uno-switch]{switch}, o la rete Wi-Fi, resta chiusa finché il dispositivo non si autentica. Gli attori sono tre: il \emph{supplicant} (il PC), l'\emph{authenticator} (lo switch o l'access point) e l'\emph{authentication server}, un server RADIUS come Microsoft NPS o FreeRADIUS.
+\item
+  Tra PC e switch viaggia EAP direttamente nei frame \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} (EAPOL, \hyperref[sub:il-frame-ethernet-ii]{EtherType} 0x888E); tra switch e server viaggia RADIUS su UDP 1812. Finché l'autenticazione non riesce, la porta lascia passare solo EAPOL: niente \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}, niente \hyperref[sec:arp-e-neighbor-discovery]{ARP}.
+\item
+  I metodi più comuni sono \textbf{EAP-TLS}, con un \hyperref[mod:certificati-certification-authority-e-tls]{certificato} sul dispositivo emesso dalla \hyperref[sub:la-pki-aziendale]{PKI aziendale}, e \textbf{PEAP}, con nome utente e password. EAP-TLS è il più robusto.
+\item
+  Il server RADIUS può decidere anche la \hyperref[sub:vlan-e-802-1q]{VLAN}: è così che, come accennato nel \modref{mod:tutto-insieme-dal-cavo-alla-pagina}{mod:tutto-insieme-dal-cavo-alla-pagina}, 802.1X stabilisce in quale rete finisci.
+\item
+  Stampanti e dispositivi che non supportano 802.1X vengono ammessi per \hyperref[sub:l-indirizzo-mac]{MAC} (MAB, MAC Authentication Bypass): è il punto debole, perché un MAC si falsifica in un attimo.
+\item
+  Un sistema di \textbf{NAC} (Network Access Control) aggiunge controlli sullo stato del dispositivo, come aggiornamenti e antivirus, e mette in quarantena chi non li supera.
+\end{itemize}
+
+\subsection{Che cosa guarda un SOC}\phantomsection\label{sub:che-cosa-guarda-un-soc}
+
+\begin{itemize}
+\tightlist
+\item
+  I \textbf{log del firewall} riportano quintupla, azione, regola applicata, byte e durata. Gli schemi da riconoscere: tanti DROP da una sorgente verso molte porte o molti host (una \hyperref[sub:tcp-e-sicurezza-che-cosa-vedi]{scansione}), connessioni consentite in uscita verso porte insolite, traffico tra segmenti che non dovrebbero parlarsi, volumi anomali verso l'esterno (esfiltrazione).
+\item
+  Le \textbf{modifiche alle regole}: chi ha aperto che cosa, e quando. Una regola ``any → any'' comparsa all'improvviso merita una domanda.
+\item
+  Su Windows, gli eventi 5156 (connessione consentita) e 5157 (connessione bloccata) della Windows Filtering Platform; la disattivazione del firewall dell'host è la tecnica MITRE T1562.004.
+\item
+  Le connessioni bloccate verso la porta 53 di server esterni, da host che non sono il resolver, indicano spesso un malware o un'applicazione che prova a scavalcare il DNS aziendale.
+\end{itemize}

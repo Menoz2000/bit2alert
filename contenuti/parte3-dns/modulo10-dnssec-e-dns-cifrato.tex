@@ -1,0 +1,80 @@
+\chapter{DNSSEC e DNS cifrato}\label{mod:dnssec-e-dns-cifrato}
+
+\hyperref[sec:come-funziona-dnssec]{DNSSEC} garantisce che una risposta sia autentica e integra; \hyperref[sec:dns-cifrato]{DoT}, DoH e DoQ la rendono riservata durante il viaggio. Sono protezioni diverse e complementari.
+
+\section{Il problema}\label{sec:il-problema}
+
+Il DNS classico non autentica nulla. Chi riesce a far arrivare per primo una risposta falsa, con ID e porta giusti, può avvelenare la cache di un \hyperref[sec:gli-attori-2]{resolver}.
+
+\section{Come funziona DNSSEC}\label{sec:come-funziona-dnssec}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/13-dnssec-catena}
+  \caption{Catena di fiducia DNSSEC: 3 zone}
+  \label{fig:catena-di-fiducia-dnssec}
+\end{figure}
+
+Ogni DS nella zona padre è l'impronta della chiave della figlia. Partendo dall'ancora della root, il \hyperref[sec:gli-attori-2]{resolver} verifica ogni anello fino alla firma del record.
+
+\begin{itemize}
+\tightlist
+\item
+  Ogni \textbf{RRset} (l'insieme dei record con stesso nome e tipo) viene firmato. La firma sta in un record \textbf{RRSIG}.
+\item
+  Le chiavi pubbliche della zona stanno nei record \textbf{DNSKEY}. Di solito ce ne sono due: la \textbf{ZSK} firma i record della zona, la \textbf{KSK} firma solo l'insieme delle DNSKEY.
+\item
+  La zona padre pubblica un record \textbf{DS}, un'impronta (hash) della KSK della figlia. È l'anello che lega figlia e padre.
+\item
+  La KSK della root è l'\textbf{ancora di fiducia} (trust anchor) preinstallata nei resolver che validano.
+\item
+  Per www.example.com la catena è: ancora di fiducia → DNSKEY della root → DS di com. nella root → DNSKEY di com. → DS di example.com in com. → DNSKEY di example.com → RRSIG sul record A di www.
+\item
+  \textbf{Prova di non esistenza}: NSEC indica il nome esistente successivo, ma permette di elencare tutta la zona (zone walking). NSEC3 usa nomi trasformati con hash e rende l'elenco molto più difficile.
+\item
+  \textbf{Esito}: se tutto torna, il resolver risponde con AD = 1; se una firma non è valida, risponde \hyperref[sec:codici-di-risposta]{SERVFAIL} (risposta ``bogus''). Con \texttt{dig\ +dnssec} chiedi anche le firme (bit DO).
+\item
+  \textbf{Cosa non fa}: non cifra nulla. E non protegge l'ultimo tratto tra il tuo PC e il resolver, a meno che il PC non validi da solo.
+\end{itemize}
+
+\section{DNS cifrato}\label{sec:dns-cifrato}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1980}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1188}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1089}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.5743}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Protocollo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Porta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+RFC
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Caratteristiche
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+DoT (DNS over \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS}) & \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} 853 & 7858 & DNS dentro una sessione TLS. Facile da riconoscere e bloccare per porta. È il ``DNS privato'' di Android \\
+DoH (DNS over \hyperref[sec:http-in-breve]{HTTPS}) & 443 & 8484 & Le domande DNS diventano richieste HTTPS e si confondono con il traffico web. È integrato in Firefox, Chrome e Windows 11 \\
+DoQ (DNS over \hyperref[sub:una-nota-su-quic]{QUIC}) & \hyperref[sec:udp-campo-per-campo]{UDP} 853 & 9250 & DNS su QUIC: connessioni rapide e niente blocchi tra una domanda e l'altra \\
+\end{longtable}
+
+Due meccanismi recenti aiutano il client a scoprire che il suo \hyperref[sec:gli-attori-2]{resolver} supporta la cifratura. DDR (RFC 9462) lo chiede al resolver stesso; DNR (RFC 9463) lo annuncia tramite opzioni \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e \hyperref[sec:ipv6-slaac-e-dhcpv6]{Router Advertisement}.
+
+\section{Perché interessa a un SOC}\label{sec:perche-interessa-a-un-soc}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Visibilità}: un browser che usa \hyperref[sec:dns-cifrato]{DoH} verso un \hyperref[sec:gli-attori-2]{resolver} esterno scavalca log e filtri DNS aziendali.
+\item
+  \textbf{Contromisure}: policy che disattivano DoH nei browser gestiti, blocco dei resolver DoH pubblici noti, resolver interno obbligatorio.
+\item
+  \textbf{Il dominio canary di Firefox}: se il resolver aziendale risponde \hyperref[sec:codici-di-risposta]{NXDOMAIN} per \texttt{use-application-dns.net}, Firefox non attiva DoH di default.
+\item
+  Anche il malware usa DoH per parlare con il proprio server di comando: il primo caso documentato è Godlua, nel 2019.
+\end{itemize}

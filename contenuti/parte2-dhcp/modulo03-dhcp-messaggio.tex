@@ -1,0 +1,100 @@
+\chapter{DHCP: il messaggio campo per campo}\label{mod:dhcp-il-messaggio-campo-per-campo}
+
+Un messaggio DHCP è composto da tre parti: un'intestazione fissa di 236 byte ereditata da \hyperref[sec:breve-storia]{BOOTP}, un ``\hyperref[sec:l-intestazione]{magic cookie}'' di 4 byte e un elenco di opzioni. Quasi tutta la logica sta nelle opzioni.
+
+\section{L'intestazione}\label{sec:l-intestazione}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Byte
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempio
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+op & 1 & 1 = richiesta del client, 2 = risposta del server & 1 \\
+htype & 1 & Tipo di hardware, 1 = \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} & 1 \\
+hlen & 1 & Lunghezza dell'indirizzo hardware & 6 \\
+hops & 1 & Incrementato da ogni \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay} attraversato & 0 \\
+xid & 4 & ID della transazione, scelto a caso dal client & 0x3903f326 \\
+secs & 2 & Secondi trascorsi da quando il client ha iniziato & 0 \\
+flags & 2 & Il bit più alto significa ``rispondimi in broadcast'' & 0x8000 oppure 0x0000 \\
+ciaddr & 4 & IP attuale del client, solo se ne ha già uno (rinnovo) & 0.0.0.0 \\
+yiaddr & 4 & ``Your IP'': l'indirizzo assegnato & 192.0.2.105 \\
+siaddr & 4 & Server da cui fare l'avvio da rete (PXE) & 0.0.0.0 \\
+giaddr & 4 & IP del relay agent & 0.0.0.0 \\
+chaddr & 16 & \hyperref[sub:l-indirizzo-mac]{MAC} del client: 6 byte più riempimento & 00:1a:2b:3c:4d:5e \\
+sname & 64 & Nome del server di avvio, facoltativo & vuoto \\
+file & 128 & Nome del file di avvio, facoltativo & vuoto \\
+magic cookie & 4 & 99.130.83.99: da qui iniziano le opzioni & 63 82 53 63 \\
+\end{longtable}
+
+\section{Come sono scritte le opzioni}\label{sec:come-sono-scritte-le-opzioni}
+
+Ogni opzione è un TLV: un byte di tipo, un byte di lunghezza, poi il valore. Fanno eccezione l'opzione 0 (riempimento) e la 255 (fine), lunghe un solo byte. Ecco le opzioni di un \hyperref[sec:dhcpack-il-server-conferma]{DHCPACK} in esadecimale:
+
+\begin{codice}
+35 01 05              opzione 53, lunghezza 1, valore 5 = DHCPACK
+36 04 c0 00 02 01     opzione 54 (server), 192.0.2.1
+33 04 00 01 51 80     opzione 51 (lease), 86400 secondi = 24 ore
+01 04 ff ff ff 00     opzione 1 (maschera), 255.255.255.0
+03 04 c0 00 02 01     opzione 3 (gateway), 192.0.2.1
+06 04 c0 00 02 35     opzione 6 (DNS), 192.0.2.53
+ff                    fine delle opzioni
+\end{codice}
+
+\section{Le opzioni da conoscere}\label{sec:le-opzioni-da-conoscere}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.0900}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+N.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nome
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+A cosa serve
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Perché interessa a un SOC
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & \hyperref[sec:subnetting-passo-per-passo]{Subnet} mask & \hyperref[sub:maschera-e-notazione-cidr]{Maschera} di sottorete & \\
+3 & Router & Default \hyperref[sec:gateway-e-routing]{gateway} & Un server DHCP malevolo può indicare sé stesso come gateway \\
+6 & \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} server & Server DNS da usare & Stesso rischio: dirottare tutte le risoluzioni \\
+12 & Host name & Nome del client & Identifica il dispositivo nei log \\
+15 & Domain name & Suffisso DNS, per esempio corp.example & \\
+42 & NTP servers & Server dell'ora & Orologi allineati servono a correlare i log \\
+43 & Vendor specific & Dati per un produttore, per esempio access point che cercano il controller & \\
+50 & Requested IP & Il client chiede un indirizzo preciso & \\
+51 & \hyperref[sec:i-tempi-del-lease-con-un]{Lease} time & Durata del prestito in secondi & \\
+53 & Message type & DISCOVER, OFFER, REQUEST\ldots{} & \\
+54 & Server identifier & Quale server risponde & Un server che non conosci è un campanello d'allarme \\
+55 & Parameter request list & Le opzioni che il client vuole & L'ordine dell'elenco fa da impronta del sistema operativo (fingerprinting) \\
+58 / 59 & \hyperref[sec:i-tempi-del-lease-con-un]{T1} / T2 & Tempi di rinnovo & \\
+60 & Vendor class & Tipo di client, per esempio ``MSFT 5.0'' per Windows & Altro indizio sul sistema operativo \\
+61 & Client identifier & Identità del client, a volte diversa dal \hyperref[sub:l-indirizzo-mac]{MAC} & \\
+66 / 67 & TFTP server / boot file & Avvio da rete (PXE) & \\
+81 & Client \hyperref[sec:l-albero-dei-nomi]{FQDN} & Stabilisce chi aggiorna il \hyperref[sec:aggiornamenti-dinamici-e-legame-con-dhcp]{DNS dinamico} (\modref{mod:dns-cache-trasporto-e-gestione-delle}{mod:dns-cache-trasporto-e-gestione-delle}) & \\
+82 & \hyperref[sec:il-relay-agent-dhcp-oltre-la]{Relay agent} information & Aggiunta dal relay: porta dello \hyperref[sub:come-impara-uno-switch]{switch}, \hyperref[sub:vlan-e-802-1q]{VLAN} & Ti dice dove è collegato fisicamente un dispositivo \\
+114 & Captive portal & Indirizzo della pagina di accesso di una rete ospiti & \\
+119 & Domain search & Elenco dei suffissi da provare & \\
+121 & Classless static routes & Rotte aggiuntive & Sfruttata dall'attacco \hyperref[sec:attacchi-a-dhcp]{TunnelVision} (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}) \\
+252 & WPAD & Indirizzo del file di configurazione del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} & Storicamente abusata per intercettare il traffico web \\
+\end{longtable}

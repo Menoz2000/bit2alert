@@ -1,0 +1,157 @@
+\section{Trasporto: porte, socket e multiplexing}\label{sec:trasporto-porte-socket-e-multiplexing}
+
+IP porta il pacchetto all'host giusto; il livello di trasporto lo consegna al processo giusto, grazie ai numeri di porta.
+
+\subsection{Le porte}\phantomsection\label{sub:le-porte}
+
+\begin{itemize}
+\tightlist
+\item
+  Sono numeri di 16 bit, da 0 a 65.535 (lo 0 è riservato).
+\item
+  \textbf{Well-known} (0--1023): servizi di sistema. Su Unix serve essere root per mettersi in ascolto su queste porte.
+\item
+  \textbf{Registered} (1024--49151): assegnate da IANA a servizi specifici.
+\item
+  \textbf{Dinamiche o effimere} (49152--65535 secondo IANA): le sceglie il sistema operativo per il lato client. Linux usa di default l'intervallo 32768--60999 (\texttt{/proc/sys/net/ipv4/ip\_local\_port\_range}), Windows 49152--65535.
+\item
+  È una convenzione, non una regola: un server web può ascoltare su 8080, e un malware usa volentieri la 443 per confondersi con il traffico web.
+\end{itemize}
+
+\subsection{Socket e quintupla}\phantomsection\label{sub:socket-e-quintupla}
+
+\begin{itemize}
+\tightlist
+\item
+  Un \textbf{socket} è un estremo della comunicazione: indirizzo IP, porta e protocollo.
+\item
+  Una connessione è identificata dalla \textbf{quintupla}: protocollo, IP sorgente, porta sorgente, IP di destinazione, porta di destinazione.
+\item
+  Un server in ascolto sulla 443 può avere migliaia di connessioni contemporanee sulla stessa porta locale: si distinguono per IP e porta remoti.
+\item
+  \textbf{Demultiplexing}: \hyperref[sec:udp-campo-per-campo]{UDP} consegna i dati guardando solo IP e porta di destinazione. \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} usa l'intera quintupla, perché ogni connessione ha un socket tutto suo.
+\end{itemize}
+
+\subsection{Le socket API: come un programma usa il trasporto}\phantomsection\label{sub:le-socket-api-come-un-programma}
+
+Sono l'interfaccia, nata in BSD Unix e oggi standard ovunque, con cui un processo in spazio utente usa TCP e UDP del kernel.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2475}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1683}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5842}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Chiamata
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Chi la usa
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa fa
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{socket()} & Entrambi & Crea il punto di comunicazione: SOCK\_STREAM per TCP, SOCK\_DGRAM per UDP, SOCK\_RAW per accedere direttamente a IP \\
+\texttt{bind()} & Server & Associa indirizzo e porta locali \\
+\texttt{listen()} & Server TCP & Si dichiara pronto; il kernel prepara la coda delle connessioni in arrivo \\
+\texttt{accept()} & Server TCP & Preleva una connessione completata dalla coda e restituisce un \textbf{nuovo} \hyperref[sub:socket-e-quintupla]{socket} dedicato a quel client \\
+\texttt{connect()} & Client & Con TCP avvia l'handshake; con UDP registra soltanto il destinatario \\
+\texttt{send()} / \texttt{recv()} & Entrambi & Inviano e ricevono dati sulla connessione \\
+\texttt{sendto()} / \texttt{recvfrom()} & UDP & Inviano e ricevono indicando, o scoprendo, l'altro estremo a ogni messaggio \\
+\texttt{close()} & Entrambi & Con TCP avvia la chiusura della connessione (FIN) \\
+\end{longtable}
+
+Un server TCP minimale in Python:
+
+\begin{codice}
+# server.py
+import socket
+
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", 5000))
+    s.listen()
+    conn, addr = s.accept()            # si blocca finché un client non si connette
+    with conn:
+        data = conn.recv(1024)
+        conn.sendall(b"ricevuto: " + data)
+\end{codice}
+
+E il client:
+
+\begin{codice}
+# client.py
+import socket
+
+with socket.create_connection(("192.0.2.53", 5000)) as s:
+    s.sendall(b"ciao")
+    print(s.recv(1024).decode())
+\end{codice}
+
+I socket raw richiedono i privilegi di root o amministratore: li usano \hyperref[sub:ping]{ping}, nmap, scapy e gli sniffer.
+
+\subsection{Chi ascolta e chi è connesso}\phantomsection\label{sub:chi-ascolta-e-chi-e-connesso}
+
+\begin{codice}
+ss -tulpn                          # Linux: socket TCP e UDP in ascolto, con il processo
+ss -tan state established          # Linux: connessioni TCP attive
+netstat -ano                       # Windows: tutte le connessioni, con il PID
+Get-NetTCPConnection -State Listen # Windows, PowerShell
+\end{codice}
+
+Un estratto semplificato di \texttt{ss\ -tulpn}:
+
+\begin{codice}
+Netid  State   Local Address:Port   Peer Address:Port  Process
+udp    UNCONN  0.0.0.0:68           0.0.0.0:*          dhclient
+udp    UNCONN  127.0.0.53%lo:53     0.0.0.0:*          systemd-resolved
+tcp    LISTEN  0.0.0.0:22           0.0.0.0:*          sshd
+\end{codice}
+
+Ci trovi il client \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} sulla porta 68 e il \hyperref[sec:gli-attori-2]{resolver} locale di systemd sulla 53 di 127.0.0.53. Per un SOC una porta in ascolto sconosciuta può essere una backdoor, e una connessione in uscita da un processo insolito (evento Sysmon 3) è un buon punto di partenza per un'indagine.
+
+\subsection{Le porte da sapere, oltre a DNS e DHCP}\phantomsection\label{sub:le-porte-da-sapere-oltre-a}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1515}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3030}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3636}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Porta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Trasporto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Servizio
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nota di sicurezza
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+20, 21 & TCP & FTP & Credenziali in chiaro \\
+22 & TCP & SSH & Bersaglio di brute force \\
+23 & TCP & Telnet & In chiaro; molto usato da botnet IoT come Mirai \\
+25, 465, 587 & TCP & SMTP: tra server (25), invio dai client (465, 587) & \\
+69 & UDP & TFTP & Avvio da rete e configurazioni degli apparati, senza autenticazione \\
+80, 443 & TCP (443 anche UDP) & \hyperref[sec:http-in-breve]{HTTP}, HTTPS, \hyperref[sub:le-versioni]{HTTP/3} & \\
+88 & TCP e UDP & Kerberos & Attacchi ad Active Directory \\
+110, 995 / 143, 993 & TCP & POP3 / IMAP, in chiaro e su \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} & \\
+123 & UDP & NTP & Orologi dei log; usato per \hyperref[sub:udp-e-sicurezza]{amplificazione} \\
+135 & TCP & RPC di Windows & Movimento laterale \\
+137--139 & UDP e TCP & \hyperref[sec:quando-il-dns-non-basta-hosts]{NetBIOS} & Avvelenamento NBT-NS \\
+161, 162 & UDP & SNMP & Community ``public'' di default \\
+389, 636 & TCP & LDAP, LDAPS & \\
+445 & TCP & SMB & WannaCry, movimento laterale \\
+514 & UDP & Syslog & Invio dei log al SIEM \\
+1433, 3306, 5432 & TCP & MSSQL, MySQL, PostgreSQL & Database esposti \\
+3389 & TCP & RDP & Esposto su Internet è un ingresso classico per i ransomware \\
+5985, 5986 & TCP & WinRM & Esecuzione remota di comandi \\
+\end{longtable}
+
+\subsection{Una nota su QUIC}\phantomsection\label{sub:una-nota-su-quic}
+
+QUIC, la base di HTTP/3, viaggia su UDP 443 ma reimplementa affidabilità, controllo di congestione e cifratura (TLS 1.3 integrato) nello spazio utente. Le connessioni sopravvivono anche al cambio di IP, per esempio passando dal Wi-Fi alla rete mobile. Per un SOC è traffico quasi del tutto opaco; alcune aziende bloccano UDP 443 per costringere i browser a ripiegare su TCP, che possono ispezionare.

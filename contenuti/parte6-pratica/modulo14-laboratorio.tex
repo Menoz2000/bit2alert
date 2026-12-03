@@ -1,0 +1,266 @@
+\chapter{Laboratorio pratico}\label{mod:laboratorio-pratico}
+
+Tutto ciò che hai letto si vede con pochi comandi. Fai gli esercizi su una VM o sul tuo PC e confronta l'output con i moduli; sui domini reali i valori saranno diversi da quelli illustrativi della guida.
+
+\section{Prima di iniziare: i comandi di rete, vecchi e nuovi}\label{sec:prima-di-iniziare-i-comandi-di}
+
+Molti laboratori didattici, come quelli con Marionnet, usano i comandi net-tools (ifconfig, route, arp), che trovi ancora in tanta documentazione. Le distribuzioni moderne usano iproute2.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2397}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2727}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1488}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3388}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Operazione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Linux, net-tools
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Linux, iproute2
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Windows
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Interfacce e indirizzi & \texttt{ifconfig} & \texttt{ip\ addr} & \texttt{ipconfig\ /all} \\
+Accendere o spegnere un'interfaccia & \texttt{ifup\ eth0}, \texttt{ifdown\ eth0} & \texttt{ip\ link\ set\ eth0\ up} / \texttt{down} & \texttt{Enable-NetAdapter}, \texttt{Disable-NetAdapter} \\
+\hyperref[sub:la-tabella-di-routing]{Tabella di routing} & \texttt{route\ -n} & \texttt{ip\ route} & \texttt{route\ print} \\
+Rotta di default & \texttt{route\ add\ default\ gw\ 192.0.2.1} & \texttt{ip\ route\ add\ default\ via\ 192.0.2.1} & \texttt{route\ add\ 0.0.0.0\ mask\ 0.0.0.0\ 192.0.2.1} \\
+Cache \hyperref[sec:arp-e-neighbor-discovery]{ARP} & \texttt{arp\ -n} & \texttt{ip\ neigh} & \texttt{arp\ -a} \\
+\hyperref[sub:socket-e-quintupla]{Socket} e porte & \texttt{netstat\ -tulpn} & \texttt{ss\ -tulpn} & \texttt{netstat\ -ano} \\
+Contatori dell'interfaccia & \texttt{ifconfig} & \texttt{ip\ -s\ link} & \texttt{Get-NetAdapterStatistics} \\
+Inoltro IP (router) & \texttt{sysctl\ net.ipv4.ip\_forward} & uguale & \\
+Cattura del traffico & \texttt{tcpdump} & \texttt{tcpdump} & Wireshark, \texttt{pktmon} \\
+\end{longtable}
+
+Due usi di tcpdump molto comuni: \texttt{tcpdump\ -i\ eth0\ -n\ -e\ arp} mostra solo ARP, senza risolvere i nomi (\texttt{-n}) e con le intestazioni \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} (\texttt{-e}). \texttt{tcpdump\ -i\ eth0\ -n\ \textquotesingle{}udp\ port\ 53\ or\ udp\ port\ 67\ or\ udp\ port\ 68\textquotesingle{}} mostra \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} e \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} insieme.
+
+\section{Cattura un DORA con Wireshark}\label{sec:cattura-un-dora-con-wireshark}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Avvia la cattura sull'interfaccia attiva con il filtro di visualizzazione \texttt{dhcp}, oppure con il filtro di cattura \texttt{port\ 67\ or\ port\ 68}.
+\item
+  Su Windows esegui \texttt{ipconfig\ /release} e poi \texttt{ipconfig\ /renew}. Su Linux con NetworkManager \texttt{nmcli\ connection\ down\ "\textless{}nome\textgreater{}"} e poi \texttt{nmcli\ connection\ up\ "\textless{}nome\textgreater{}"}; con dhclient \texttt{sudo\ dhclient\ -r\ eth0} e poi \texttt{sudo\ dhclient\ -v\ eth0}.
+\item
+  Nella cattura cerca: il RELEASE, poi il \hyperref[mod:dhcp-lo-scambio-dora-pacchetto-per]{DORA} completo, il Transaction ID, il flag broadcast, le \hyperref[sec:le-opzioni-da-conoscere]{opzioni 53}, 54, 51, 3, 6 e l'elenco dell'opzione 55.
+\item
+  Confronta con \texttt{ipconfig\ /all}: le righe ``Server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}'', ``\hyperref[sec:i-tempi-del-lease-con-un]{Lease} ottenuto'' e ``Scadenza lease''.
+\end{enumerate}
+
+\section{Segui una risoluzione con dig}\label{sec:segui-una-risoluzione-con-dig}
+
+\begin{codice}
+dig www.example.com                            # risposta dal tuo resolver
+dig +short www.example.com A                   # solo il dato
+dig +trace www.example.com                     # rifà il percorso root → TLD → autoritativo
+dig +norecurse @a.root-servers.net com. NS     # un rinvio: Answer vuota, NS in Authority
+dig @1.1.1.1 example.com MX                    # chiedi a un resolver preciso
+dig -x 8.8.8.8                                 # DNS inverso
+dig +dnssec example.com A                      # chiedi anche RRSIG e guarda il flag ad
+dig example.com SOA                            # serial e tempi della zona
+dig axfr example.com @ns1.example.com          # di norma rifiutato, ed è giusto così
+\end{codice}
+
+Come si legge un output di dig (valori illustrativi):
+
+\begin{codice}
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+
+;; QUESTION SECTION:
+;www.example.com.            IN    A
+
+;; ANSWER SECTION:
+www.example.com.     2917    IN    A    203.0.113.10
+
+;; Query time: 3 msec
+;; SERVER: 192.0.2.53#53(192.0.2.53) (UDP)
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{status:\ NOERROR} è l'\hyperref[sec:codici-di-risposta]{RCODE}; \texttt{id:\ 4242} è l'ID dell'intestazione.
+\item
+  \texttt{flags:\ qr\ rd\ ra} indica una risposta, con ricorsione chiesta e disponibile. Manca \texttt{aa}: chi risponde non è \hyperref[sec:gli-attori-2]{autoritativo}.
+\item
+  Il \hyperref[sec:ttl-e-cache]{TTL} 2917 è minore di 3600: il dato viene dalla cache, e qualcuno l'ha chiesto 683 secondi fa.
+\item
+  \texttt{udp:\ 1232} è il buffer \hyperref[sec:udp-tcp-ed-edns]{EDNS} dichiarato.
+\item
+  \texttt{Query\ time:\ 3\ msec} è un altro indizio di cache: una ricerca completa richiede decine di millisecondi.
+\end{itemize}
+
+Gli equivalenti su Windows e Linux:
+
+\begin{codice}
+nslookup -type=mx example.com
+nslookup -debug www.example.com
+Resolve-DnsName www.example.com -Type A
+Resolve-DnsName example.com -Type MX -Server 1.1.1.1
+ipconfig /displaydns
+ipconfig /flushdns
+
+resolvectl status                  # server DNS usati da ogni interfaccia
+resolvectl query www.example.com
+getent hosts www.example.com       # risolve come le applicazioni, passando da nsswitch
+\end{codice}
+
+\section{Costruisci un mini-laboratorio}\label{sec:costruisci-un-mini-laboratorio}
+
+Ti servono due VM sulla stessa rete interna di VirtualBox: un server Linux (Debian o Ubuntu) con IP statico 192.0.2.53 e un client Windows o Linux. Il server fa da \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e da \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} con dnsmasq.
+
+Il file /etc/dnsmasq.d/lab.conf (in una rete isolata puoi omettere la riga del router):
+
+\begin{codice}
+interface=enp0s8
+dhcp-range=192.0.2.100,192.0.2.200,255.255.255.0,12h
+dhcp-option=option:router,192.0.2.53
+dhcp-option=option:dns-server,192.0.2.53
+domain=lab.example
+dhcp-host=08:00:27:aa:bb:cc,pc-admin,192.0.2.20
+address=/intranet.lab.example/192.0.2.80
+log-queries
+log-dhcp
+\end{codice}
+
+Cosa provare:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Riavvia dnsmasq e segui il log con \texttt{journalctl\ -u\ dnsmasq\ -f}.
+\item
+  Sul client rinnova il \hyperref[sec:i-tempi-del-lease-con-un]{lease} e guarda nel log il \hyperref[mod:dhcp-lo-scambio-dora-pacchetto-per]{DORA} e le opzioni.
+\item
+  \texttt{nslookup\ intranet.lab.example\ 192.0.2.53} risponde con il record statico.
+\item
+  \texttt{nslookup\ pc-admin.lab.example\ 192.0.2.53}: dnsmasq registra nel DNS i nomi dei client DHCP, ed è il legame DHCP-DNS del \modref{mod:dns-cache-trasporto-e-gestione-delle}{mod:dns-cache-trasporto-e-gestione-delle} visto dal vivo.
+\end{enumerate}
+
+Per andare oltre, separa i ruoli. Su una terza VM (192.0.2.54) metti BIND come server \hyperref[sec:gli-attori-2]{autoritativo}, con la zona del \modref{mod:dns-i-record-e-il-file}{mod:dns-i-record-e-il-file} adattata a lab.example:
+
+\begin{codice}
+zone "lab.example" {
+    type primary;
+    file "/etc/bind/db.lab.example";
+    allow-transfer { none; };
+};
+\end{codice}
+
+Sul server 192.0.2.53, al posto del DNS di dnsmasq, metti Unbound come \hyperref[sec:gli-attori-2]{resolver ricorsivo} che manda a BIND le domande per lab.example:
+
+\begin{codice}
+server:
+    interface: 0.0.0.0
+    access-control: 192.0.2.0/24 allow
+    qname-minimisation: yes
+    log-queries: yes
+    domain-insecure: "lab.example"
+
+stub-zone:
+    name: "lab.example"
+    stub-addr: 192.0.2.54
+\end{codice}
+
+\texttt{domain-insecure} serve perché lab.example non esiste nella catena \hyperref[sec:come-funziona-dnssec]{DNSSEC} pubblica: senza questa riga Unbound scarterebbe le risposte come non valide. A quel punto confronta lo stesso \texttt{dig} fatto verso BIND (flag \texttt{aa}) e verso Unbound (flag \texttt{ra}, \hyperref[sec:ttl-e-cache]{TTL} che cala).
+
+\subsection{Variante: ISC DHCP server}\phantomsection\label{sub:variante-isc-dhcp-server-come-nel}
+
+Molti laboratori didattici usano ancora isc-dhcp-server. È arrivato a fine vita nel 2022 (il successore è ISC Kea), ma lo trovi ancora in molti appunti e sistemi. L'equivalente della configurazione di dnsmasq, con il \hyperref[sec:gateway-e-routing]{gateway} su 192.0.2.1 e lease più brevi, in /etc/dhcp/dhcpd.conf:
+
+\begin{codice}
+option domain-name "lab.example";
+option domain-name-servers 192.0.2.53;
+default-lease-time 600;
+max-lease-time 7200;
+authoritative;
+
+subnet 192.0.2.0 netmask 255.255.255.0 {
+    range 192.0.2.100 192.0.2.200;
+    option routers 192.0.2.1;
+}
+
+host pc-admin {
+    hardware ethernet 08:00:27:aa:bb:cc;
+    fixed-address 192.0.2.20;
+}
+\end{codice}
+
+In /etc/default/isc-dhcp-server indichi l'interfaccia su cui ascoltare, per esempio \texttt{INTERFACESv4="eth1"}. Poi \texttt{systemctl\ restart\ isc-dhcp-server}; se non parte, l'errore è in /var/log/syslog. \texttt{authoritative} dice al server che è il responsabile ufficiale della rete: risponde NAK ai client che chiedono indirizzi non validi.
+
+\section{Simula un attacco, solo nel tuo laboratorio}\label{sec:simula-un-attacco-solo-nel-tuo}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} malevolo}: avvia un secondo dnsmasq su un'altra VM con un pool diverso. Nella cattura vedrai due OFFER per ogni DISCOVER, e i client prenderanno la prima.
+\item
+  \textbf{Query da \hyperref[sec:attacchi-che-passano-dal-dns]{tunneling}}: genera nomi lunghi e casuali e osserva come appaiono nei log del \hyperref[sec:gli-attori-2]{resolver}.
+\end{itemize}
+
+\begin{codice}
+for i in $(seq 1 20); do
+  dig +short TXT "$(head -c 30 /dev/urandom | base32 | tr 'A-Z' 'a-z').tunnel.lab.example" @192.0.2.53
+done
+\end{codice}
+
+Ogni nome ha un'\hyperref[sec:come-si-scrive-un-nome-le]{etichetta} di 48 caratteri casuali e riceve \hyperref[sec:codici-di-risposta]{NXDOMAIN}. È esattamente l'impronta da cercare nei log di produzione.
+
+\section{Guarda TCP e UDP al lavoro}\label{sec:guarda-tcp-e-udp-al-lavoro}
+
+Un esercizio classico: un server e un client Python, osservati con tcpdump.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Nel terminale A avvia la cattura: \texttt{sudo\ tcpdump\ -i\ lo\ -n\ \textquotesingle{}tcp\ port\ 5000\textquotesingle{}}.
+\item
+  Nel terminale B avvia il server della sezione \secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}: \texttt{python3\ server.py}.
+\item
+  Nel terminale C esegui il client della \secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}, cambiando l'indirizzo in 127.0.0.1.
+\end{enumerate}
+
+Nel terminale A vedrai qualcosa del genere (porte e numeri di sequenza cambiano a ogni prova):
+
+\begin{codice}
+IP 127.0.0.1.41234 > 127.0.0.1.5000: Flags [S], seq 1000, win 65495, options [mss 65495,...]
+IP 127.0.0.1.5000 > 127.0.0.1.41234: Flags [S.], seq 5000, ack 1001, ...
+IP 127.0.0.1.41234 > 127.0.0.1.5000: Flags [.], ack 1, ...
+IP 127.0.0.1.41234 > 127.0.0.1.5000: Flags [P.], seq 1:5, ack 1, length 4
+IP 127.0.0.1.5000 > 127.0.0.1.41234: Flags [P.], seq 1:15, ack 5, length 14
+IP 127.0.0.1.5000 > 127.0.0.1.41234: Flags [F.], seq 15, ack 5, ...
+IP 127.0.0.1.41234 > 127.0.0.1.5000: Flags [F.], seq 5, ack 16, ...
+IP 127.0.0.1.5000 > 127.0.0.1.41234: Flags [.], ack 6, ...
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  Nella notazione di tcpdump \texttt{S} è SYN, \texttt{.} è ACK, \texttt{P} è PSH, \texttt{F} è FIN, \texttt{R} è RST. Dopo l'handshake i numeri sono relativi: ``seq 1:5'' sono i 4 byte di ``ciao'', ``seq 1:15'' i 14 byte di ``ricevuto: ciao''.
+\item
+  L'\hyperref[sub:il-trasferimento-dei-dati]{MSS} di 65495 non è un errore: l'interfaccia di \hyperref[sub:indirizzi-speciali-da-riconoscere-a-colpo]{loopback} ha una \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} di 65536.
+\item
+  Subito dopo, \texttt{ss\ -tan\ \textbar{}\ grep\ 5000} mostra una connessione in TIME\_WAIT dalla parte di chi ha chiuso per primo.
+\end{itemize}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{3}
+\tightlist
+\item
+  Spegni il server e rilancia il client: vedrai solo \texttt{Flags\ {[}S{]}} seguito da \texttt{Flags\ {[}R.{]}}, e in Python un ConnectionRefusedError. È il RST di una porta chiusa.
+\item
+  Ripeti con \hyperref[sec:udp-campo-per-campo]{UDP}. Cattura con \texttt{sudo\ tcpdump\ -i\ lo\ -n\ \textquotesingle{}udp\ port\ 5001\ or\ icmp\textquotesingle{}}, avvia un ricevitore con \texttt{nc\ -u\ -l\ 5001} e invia con \texttt{echo\ ciao\ \textbar{}\ nc\ -u\ 127.0.0.1\ 5001}: c'è un solo datagramma, senza handshake. Spegni il ricevitore e invia di nuovo: questa volta compare un \hyperref[sec:icmp-ping-e-traceroute]{ICMP} ``port unreachable''.
+\end{enumerate}

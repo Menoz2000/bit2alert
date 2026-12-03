@@ -1,0 +1,63 @@
+\chapter{Tutto insieme: dal cavo alla pagina web}\label{mod:tutto-insieme-dal-cavo-alla-pagina}
+
+Tra il momento in cui colleghi il portatile e quello in cui vedi https://www.example.com ci sono una quindicina di passaggi. \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} sono i primi, e se falliscono non arriva nient'altro.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Collegamento.} La scheda negozia il link, oppure il Wi-Fi si associa e si autentica (WPA2 o WPA3). In azienda può esserci prima \hyperref[sub:chi-entra-nella-rete-802-1x]{802.1X}, che decide anche in quale \hyperref[sub:vlan-e-802-1q]{VLAN} finisci.
+\item
+  \textbf{DHCP.} Con \hyperref[sec:al-riavvio-init-reboot]{INIT-REBOOT} o con il \hyperref[mod:dhcp-lo-scambio-dora-pacchetto-per]{DORA} completo ottieni 192.0.2.105/24, \hyperref[sec:gateway-e-routing]{gateway} 192.0.2.1, DNS 192.0.2.53, dominio corp.example, \hyperref[sec:i-tempi-del-lease-con-un]{lease} di 24 ore.
+\item
+  \textbf{Controlli locali.} \hyperref[sub:varianti-da-conoscere]{ARP probe} sul proprio IP e gratuitous ARP. In parallelo \hyperref[sec:ipv6-in-breve]{IPv6}: \hyperref[sec:ipv6-slaac-e-dhcpv6]{Router Advertisement}, \hyperref[sec:ipv6-slaac-e-dhcpv6]{SLAAC} ed eventualmente DHCPv6.
+\item
+  \textbf{\hyperref[sec:arp-e-neighbor-discovery]{ARP} verso il gateway.} Il PC chiede il \hyperref[sub:l-indirizzo-mac]{MAC} di 192.0.2.1.
+\item
+  \textbf{Test di connettività.} Windows (NCSI) risolve www.msftconnecttest.com e scarica un piccolo file di prova. Se viene reindirizzato, c'è un captive portal, che l'\hyperref[sec:le-opzioni-da-conoscere]{opzione DHCP 114} può anche annunciare direttamente.
+\item
+  \textbf{Active Directory.} Il client cerca i domain controller con una query \hyperref[mod:dns-i-record-e-il-file]{SRV} \texttt{\_ldap.\_tcp.dc.\_msdcs.corp.example}, poi registra il proprio record A con un \hyperref[sec:aggiornamenti-dinamici-e-legame-con-dhcp]{aggiornamento dinamico}; il \hyperref[sec:dns-inverso-da-ip-a-nome]{PTR} lo registra il server DHCP.
+\item
+  \textbf{Digiti www.example.com.} Il browser guarda la propria cache, poi chiede al sistema operativo, oppure usa \hyperref[sec:dns-cifrato]{DoH} se è configurato.
+\item
+  \textbf{\hyperref[sec:gli-attori-2]{Stub resolver}.} File hosts, cache, eventuale suffisso. Poi manda a 192.0.2.53 le domande A e AAAA, spesso in parallelo e insieme alla domanda HTTPS.
+\item
+  \textbf{Resolver.} Risponde dalla cache oppure fa la ricerca \hyperref[sec:domande-ricorsive-e-iterative]{iterativa} del \modref{mod:dns-una-risoluzione-passo-per-passo}{mod:dns-una-risoluzione-passo-per-passo}, e restituisce 203.0.113.10 e 2001:db8::10.
+\item
+  \textbf{\hyperref[sub:convivenza-con-ipv4]{Happy Eyeballs}} (RFC 8305). Il browser prova IPv6 e \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} quasi insieme e tiene la prima connessione che riesce.
+\item
+  \textbf{Instradamento.} La destinazione non è locale: il frame parte verso il MAC del gateway, con IP di destinazione 203.0.113.10.
+\item
+  \textbf{Trasporto.} \hyperref[sub:l-apertura-three-way-handshake]{Handshake TCP} verso la porta 443, oppure \hyperref[sub:una-nota-su-quic]{QUIC} su \hyperref[sec:udp-campo-per-campo]{UDP} 443 se il record HTTPS annuncia \hyperref[sub:le-versioni]{HTTP/3}.
+\item
+  \textbf{\hyperref[sec:il-certificato-dentro-tls-1-3]{TLS}.} Il \hyperref[sec:il-certificato-dentro-tls-1-3]{ClientHello} contiene il nome www.example.com nel campo SNI. Il \hyperref[mod:certificati-certification-authority-e-tls]{certificato} deve valere per quel nome; il record \hyperref[sub:caa-chi-puo-emettere-certificati-per]{CAA} aveva limitato quali autorità potevano emetterlo.
+\item
+  \textbf{\hyperref[sec:http-in-breve]{HTTP}.} La pagina richiama altri nomi (\hyperref[sub:proxy-reverse-proxy-e-cdn]{CDN}, font, statistiche): partono altre domande DNS, in gran parte servite dalla cache.
+\item
+  \textbf{Manutenzione.} A \hyperref[sec:i-tempi-del-lease-con-un]{T1} (12 ore) il rinnovo DHCP avviene in background; i record DNS si richiedono via via che scadono i \hyperref[sec:ttl-e-cache]{TTL}.
+\end{enumerate}
+
+\section{Da sintomo a livello: dove guardare}\label{sec:da-sintomo-a-livello-dove-guardare}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2900}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3600}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Sintomo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Livello da controllare
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Primo comando
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Indirizzo 169.254.x.x & \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}: server, \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay}, \hyperref[sub:vlan-e-802-1q]{VLAN}, pool & \texttt{ipconfig\ /all} \\
+IP corretto, ma il \hyperref[sec:gateway-e-routing]{gateway} non risponde & Livello 2 e \hyperref[sec:arp-e-neighbor-discovery]{ARP}: cavo, VLAN, \hyperref[sub:come-impara-uno-switch]{switch} & \texttt{ping\ 192.0.2.1}, \texttt{arp\ -a} \\
+\texttt{ping\ 1.1.1.1} funziona, i nomi no & \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}: server ricevuto, raggiungibilità, risposte & \texttt{nslookup\ www.example.com} \\
+Un nome risolve a un IP sbagliato & Cache, \hyperref[sec:da-hosts-txt-al-dns]{file hosts}, \hyperref[sec:split-horizon]{split-horizon}, dirottamento & \texttt{ipconfig\ /displaydns}, controllo del file hosts \\
+Il nome risolve, ma il sito non si apre & \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}, \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} o applicazione & \texttt{Test-NetConnection\ www.example.com\ -Port\ 443} \\
+\end{longtable}

@@ -1,0 +1,103 @@
+\section{IPv6 in breve}\label{sec:ipv6-in-breve}
+
+IPv6 usa indirizzi di 128 bit e un'intestazione più semplice. Ogni rete locale è normalmente una /64, e il broadcast non esiste più: al suo posto c'è il multicast.
+
+\subsection{Come si scrive un indirizzo}\phantomsection\label{sub:come-si-scrive-un-indirizzo}
+
+\begin{itemize}
+\tightlist
+\item
+  Otto gruppi di 16 bit in esadecimale, separati da due punti: \texttt{2001:0db8:0000:0000:0000:0000:0000:0010}.
+\item
+  Gli zeri iniziali di ogni gruppo si possono omettere (0db8 diventa db8, 0010 diventa 10).
+\item
+  Una sola sequenza di gruppi tutti a zero si può sostituire con \texttt{::}. L'indirizzo sopra diventa \texttt{2001:db8::10}. Il \texttt{::} si usa una volta sola, altrimenti l'indirizzo sarebbe ambiguo.
+\item
+  Con il prefisso /64, i primi 64 bit identificano la rete e gli ultimi 64 l'interfaccia.
+\item
+  In un URL l'indirizzo va tra parentesi quadre: \texttt{http://{[}2001:db8::10{]}:8080/}.
+\end{itemize}
+
+\subsection{I tipi di indirizzo}\phantomsection\label{sub:i-tipi-di-indirizzo}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2600}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4900}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Blocco
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Note
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+::1/128 & \hyperref[sub:indirizzi-speciali-da-riconoscere-a-colpo]{Loopback} & Come 127.0.0.1 \\
+::/128 & Non specificato & Come 0.0.0.0 \\
+fe80::/10 & Link-local & Ogni interfaccia ne ha uno; vale solo sul collegamento. Lo usano \hyperref[sub:ipv6-neighbor-discovery-al-posto-di]{NDP} e spesso il \hyperref[sec:gateway-e-routing]{gateway} \\
+fc00::/7 (in pratica fd00::/8) & Unique local (ULA) & L'equivalente degli indirizzi privati \\
+2000::/3 & Global unicast & Indirizzi pubblici instradati su Internet \\
+ff00::/8 & Multicast & ff02::1 tutti i nodi del link, ff02::2 tutti i router, ff02::1:2 server e \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay} \hyperref[sec:ipv6-slaac-e-dhcpv6]{DHCPv6} \\
+2001:db8::/32 & Documentazione & Esempi \\
+::ffff:0:0/96 & \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} mappato & Per esempio ::ffff:192.0.2.105 \\
+\end{longtable}
+
+Un host ha di solito più indirizzi IPv6 insieme: il link-local, uno o più globali e a volte un ULA. Si vedono con \texttt{ip\ -6\ addr} o \texttt{ipconfig}.
+
+\subsection{L'identificativo di interfaccia}\phantomsection\label{sub:l-identificativo-di-interfaccia}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{EUI-64}, il metodo originale, lo ricava dal \hyperref[sub:l-indirizzo-mac]{MAC}: inserisce ff:fe al centro e inverte il bit U/L. Il MAC 00:1a:2b:3c:4d:5e diventa \texttt{021a:2bff:fe3c:4d5e}. Così però il MAC si vede da tutto Internet.
+\item
+  Oggi si usano identificativi casuali stabili (RFC 7217) più indirizzi \textbf{temporanei} che cambiano periodicamente (RFC 8981), per la privacy.
+\item
+  Per un SOC significa che lo stesso dispositivo usa molti indirizzi IPv6 nel tempo. Per sapere chi era chi servono i log di Neighbor Discovery, degli \hyperref[sub:come-impara-uno-switch]{switch} o di DHCPv6.
+\end{itemize}
+
+\subsection{L'intestazione IPv6 (40 byte, sempre)}\phantomsection\label{sub:l-intestazione-ipv6-40-byte-sempre}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2200}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.6800}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bit
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Version & 4 & 6 \\
+Traffic Class & 8 & Priorità, come DSCP ed ECN \\
+Flow Label & 20 & Etichetta per riconoscere un flusso \\
+Payload Length & 16 & Lunghezza del contenuto dopo l'intestazione \\
+Next Header & 8 & Cosa segue, come il Protocol di IPv4: 6 \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}, 17 \hyperref[sec:udp-campo-per-campo]{UDP}, 58 ICMPv6 \\
+Hop Limit & 8 & Il \hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL} di IPv6 \\
+Source Address & 128 & Mittente \\
+Destination Address & 128 & Destinatario \\
+\end{longtable}
+
+Rispetto a IPv4 mancano il checksum (lo fanno già i livelli 2 e 4) e la \hyperref[sub:la-frammentazione]{frammentazione} nei router (la fa solo il mittente). Le opzioni sono diventate \emph{extension header}, concatenati tramite il campo Next Header.
+
+\subsection{Convivenza con IPv4}\phantomsection\label{sub:convivenza-con-ipv4}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Dual stack}: l'host ha entrambi gli indirizzi e, con Happy Eyeballs, preferisce IPv6 quando funziona.
+\item
+  \textbf{NAT64 e DNS64}: in una rete solo IPv6, il DNS64 costruisce record \hyperref[mod:dns-i-record-e-il-file]{AAAA} finti per i siti che hanno solo un A (con il prefisso 64:ff9b::/96), e il NAT64 traduce il traffico. È un altro punto in cui \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} e livello di rete si toccano.
+\item
+  \textbf{Per un SOC}: Windows e Linux hanno IPv6 attivo di default, anche dove ``IPv6 non si usa''. Uno strumento come mitm6 risponde alle richieste DHCPv6 di Windows, si propone come server DNS e intercetta le autenticazioni. Le difese sono \hyperref[sec:attacchi-a-dhcp]{RA Guard} e DHCPv6 Guard sugli switch, oppure disattivare IPv6 dove davvero non serve.
+\end{itemize}

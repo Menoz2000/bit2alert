@@ -1,0 +1,53 @@
+\section{Il certificato dentro TLS 1.3, e il TLS reciproco}\label{sec:il-certificato-dentro-tls-1-3}
+
+In TLS 1.3 il certificato arriva subito dopo lo scambio di chiavi, già cifrato. Il server dimostra di possedere la chiave privata firmando l'intero handshake.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/17-tls13-handshake}
+  \caption{Handshake TLS 1.3: un solo viaggio di andata e ritorno}
+  \label{fig:handshake-tls-1-3}
+\end{figure}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{ClientHello}: versioni e algoritmi supportati, una chiave effimera per lo scambio ECDHE (key share, di solito X25519), il nome del sito nel campo \textbf{SNI} e i protocolli applicativi desiderati (ALPN, per esempio h2).
+\item
+  \textbf{ServerHello}: la chiave effimera del server. Da qui entrambi calcolano le chiavi di sessione, e tutto il resto viaggia cifrato.
+\item
+  \textbf{EncryptedExtensions}: altre impostazioni della sessione.
+\item
+  \textbf{Certificate}: la catena, foglia e intermedie, con eventuali \hyperref[sub:come-funziona]{SCT} e risposta \hyperref[sub:ocsp-online-certificate-status-protocol]{OCSP} allegata.
+\item
+  \textbf{CertificateVerify}: una firma, fatta con la chiave privata del certificato, sull'hash di tutti i messaggi scambiati fin lì. Dimostra il possesso della chiave e lega il certificato a questa connessione.
+\item
+  \textbf{Finished} del server e poi del client: un codice di autenticazione su tutto l'handshake, che garantisce che nessuno l'abbia alterato.
+\item
+  Da qui viaggiano i dati dell'applicazione. Basta un solo viaggio di andata e ritorno.
+\end{enumerate}
+
+\subsection{Che cosa cambia per un SOC}\phantomsection\label{sub:che-cosa-cambia-per-un-soc}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Forward secrecy}: la chiave del certificato serve solo a firmare, non a cifrare. Chi la ruba in futuro non può decifrare il traffico registrato in passato, a differenza del vecchio scambio di chiavi RSA di TLS 1.2. Per ispezionare il traffico serve un \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} che faccia da intermediario, oppure l'esportazione delle chiavi di sessione dall'endpoint (variabile SSLKEYLOGFILE, utile con Wireshark in laboratorio).
+\item
+  \textbf{Visibilità}: in TLS 1.2 il certificato viaggiava in chiaro e strumenti come \hyperref[sec:leggere-i-log-dns-log-e]{Zeek} lo registravano nel file x509.log. In TLS 1.3 un osservatore passivo vede solo l'SNI, e con \textbf{ECH} (Encrypted Client Hello) nemmeno quello.
+\item
+  \textbf{Impronte del client}: l'ordine di algoritmi ed estensioni nel ClientHello forma un'impronta (JA3, JA4) che aiuta a riconoscere malware e strumenti noti anche senza decifrare nulla.
+\end{itemize}
+
+\subsection{Il TLS reciproco (mTLS)}\phantomsection\label{sub:il-tls-reciproco-mtls}
+
+\begin{itemize}
+\tightlist
+\item
+  Il server invia anche una \textbf{CertificateRequest}; il client risponde con il proprio Certificate e il proprio CertificateVerify. Ora sono autenticati entrambi.
+\item
+  Il server di solito accetta solo certificati emessi dalla propria CA interna.
+\item
+  Dove si usa: API tra microservizi e architetture \hyperref[sub:dmz-e-segmentazione]{zero trust}, \hyperref[sec:vpn-e-tunnel]{VPN}, Wi-Fi aziendale con \hyperref[sub:chi-entra-nella-rete-802-1x]{802.1X} ed EAP-TLS, login con smart card come la \hyperref[sub:firma-digitale-qualificata-ed-eidas]{CNS} o la CIE.
+\end{itemize}

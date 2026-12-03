@@ -1,0 +1,136 @@
+\chapter{DHCP: lo scambio DORA, pacchetto per pacchetto}\label{mod:dhcp-lo-scambio-dora-pacchetto-per}
+
+Bastano quattro messaggi per assegnare un indirizzo: Discover, Offer, Request, Ack (DORA). Il client trasmette in broadcast perché non conosce né il proprio IP né quello del server.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/08-dhcp-dora}
+  \caption{Scambio DORA: 4 messaggi tra client e server}
+  \label{fig:scambio-dora}
+\end{figure}
+
+Discover e Request partono in broadcast da 0.0.0.0; Offer e Ack arrivano dal server, in unicast o in broadcast secondo il flag impostato dal client.
+
+Scenario dell'esempio: un portatile con \hyperref[sub:l-indirizzo-mac]{MAC} 00:1a:2b:3c:4d:5e entra in una rete dove il server DHCP (che è anche il router) è 192.0.2.1, il pool va da 192.0.2.100 a 192.0.2.200, il \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} interno è 192.0.2.53 e il dominio è corp.example.
+
+\section{DHCPDISCOVER: il client chiede a tutti}\label{sec:dhcpdiscover-il-client-chiede-a-tutti}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1700}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Livello
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Valore
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Perché
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} & \hyperref[sub:l-indirizzo-mac]{MAC} sorgente & 00:1a:2b:3c:4d:5e & La scheda del client \\
+Ethernet & MAC destinazione & ff:ff:ff:ff:ff:ff & Non sa chi sia il server \\
+IP & Sorgente & 0.0.0.0 & Non ha ancora un indirizzo \\
+IP & Destinazione & 255.255.255.255 & Broadcast limitato alla rete locale \\
+\hyperref[sec:udp-campo-per-campo]{UDP} & Porte & 68 → 67 & Da client a server \\
+DHCP & op & 1 (BOOTREQUEST) & È una richiesta \\
+DHCP & \hyperref[sec:l-intestazione]{xid} & 0x3903f326 & Numero casuale che lega i quattro messaggi della stessa transazione \\
+DHCP & chaddr & 00:1a:2b:3c:4d:5e & Il server legge il MAC qui, non nel frame: dopo un \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay} il frame ha un altro MAC \\
+\hyperref[sec:le-opzioni-da-conoscere]{Opzione 53} & Tipo di messaggio & 1 = DISCOVER & \\
+Opzione 55 & Parametri richiesti & 1, 3, 6, 15, 51\ldots{} & L'elenco di ciò che il client vuole ricevere \\
+Opzione 50 & IP richiesto & 192.0.2.105 & Facoltativa: l'ultimo IP avuto, il client spera di riaverlo \\
+Opzioni 12 e 61 & Nome host e client identifier & LAPTOP-07 & Identificano il dispositivo nei log \\
+\end{longtable}
+
+Il client usa la porta fissa 68 e non una porta casuale: il server può rispondere in broadcast, e tutti i client devono restare in ascolto su una porta nota.
+
+\section{DHCPOFFER: un server propone un indirizzo}\label{sec:dhcpoffer-un-server-propone-un-indirizzo}
+
+\begin{itemize}
+\tightlist
+\item
+  Il server sceglie un indirizzo libero dal pool, tenendo conto di prenotazioni ed esclusioni. Alcuni server prima fanno un \hyperref[sub:ping]{ping} per assicurarsi che sia davvero libero.
+\item
+  Risponde dalla porta 67 alla 68 con op = 2 (BOOTREPLY), lo stesso \hyperref[sec:l-intestazione]{xid} e yiaddr = 192.0.2.105 (``your IP address'').
+\item
+  Destinazione: unicast verso l'indirizzo offerto oppure broadcast, a seconda del flag broadcast impostato dal client nella richiesta.
+\item
+  Opzioni: 53 = 2 (OFFER), 54 = 192.0.2.1 (identità del server), 51 = 86400 (\hyperref[sec:i-tempi-del-lease-con-un]{lease} di 24 ore), 1 = 255.255.255.0, 3 = 192.0.2.1 (\hyperref[sec:gateway-e-routing]{gateway}), 6 = 192.0.2.53 (\hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}), 15 = corp.example.
+\item
+  Se nella rete ci sono più server, il client riceve più offerte e di solito accetta la prima.
+\end{itemize}
+
+\section{DHCPREQUEST: il client accetta un'offerta}\label{sec:dhcprequest-il-client-accetta-un-offerta}
+
+\begin{itemize}
+\tightlist
+\item
+  È ancora in broadcast, con sorgente 0.0.0.0: l'indirizzo non è ancora confermato.
+\item
+  Il broadcast serve ad avvisare tutti i server: quello indicato nell'\hyperref[sec:le-opzioni-da-conoscere]{opzione 54} è stato scelto, gli altri ritirano la propria offerta.
+\item
+  Opzioni: 53 = 3 (REQUEST), 50 = 192.0.2.105, 54 = 192.0.2.1.
+\end{itemize}
+
+\section{DHCPACK: il server conferma}\label{sec:dhcpack-il-server-conferma}
+
+\begin{itemize}
+\tightlist
+\item
+  Il server registra il \hyperref[sec:i-tempi-del-lease-con-un]{lease} nel suo database (\hyperref[sub:l-indirizzo-mac]{MAC} o client-id, IP, scadenza) e conferma con tutte le opzioni.
+\item
+  Il client fa un \hyperref[sub:varianti-da-conoscere]{ARP probe} su 192.0.2.105. Se qualcuno risponde, l'indirizzo è già occupato: manda un \hyperref[sec:tutti-i-tipi-di-messaggio]{DHCPDECLINE} e ricomincia.
+\item
+  Se è libero, configura l'interfaccia, imposta la \hyperref[sub:la-tabella-di-routing]{rotta di default} verso il \hyperref[sec:gateway-e-routing]{gateway} e i server \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, poi annuncia l'indirizzo con un gratuitous ARP.
+\end{itemize}
+
+\section{Tutti i tipi di messaggio}\label{sec:tutti-i-tipi-di-messaggio}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.5300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\hyperref[sec:le-opzioni-da-conoscere]{Opzione 53}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Messaggio
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Chi lo invia
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Quando
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & DISCOVER & Client & Cerca un server \\
+2 & OFFER & Server & Propone un indirizzo \\
+3 & REQUEST & Client & Accetta un'offerta, rinnova o riconferma un indirizzo \\
+4 & DECLINE & Client & L'indirizzo ricevuto risulta già in uso \\
+5 & ACK & Server & Conferma il \hyperref[sec:i-tempi-del-lease-con-un]{lease} \\
+6 & NAK & Server & Rifiuta la richiesta, per esempio perché il client si è spostato in un'altra rete \\
+7 & RELEASE & Client & Restituisce l'indirizzo (\texttt{ipconfig\ /release}) \\
+8 & INFORM & Client & Ha un IP statico e vuole solo le opzioni \\
+\end{longtable}
+
+\section{Come appare in Wireshark}\label{sec:come-appare-in-wireshark}
+
+Con il filtro di visualizzazione \texttt{dhcp} vedi qualcosa del genere:
+
+\begin{codice}
+No.  Source       Destination      Protocol  Info
+1    0.0.0.0      255.255.255.255  DHCP      DHCP Discover - Transaction ID 0x3903f326
+2    192.0.2.1    192.0.2.105      DHCP      DHCP Offer    - Transaction ID 0x3903f326
+3    0.0.0.0      255.255.255.255  DHCP      DHCP Request  - Transaction ID 0x3903f326
+4    192.0.2.1    192.0.2.105      DHCP      DHCP ACK      - Transaction ID 0x3903f326
+\end{codice}
+
+In questo esempio il server risponde in unicast perché il client non ha chiesto il broadcast. Filtri utili: \texttt{dhcp.option.dhcp\ ==\ 1} (solo i Discover), \texttt{dhcp.id\ ==\ 0x3903f326} (una transazione), \texttt{dhcp.hw.mac\_addr\ ==\ 00:1a:2b:3c:4d:5e} (un client).

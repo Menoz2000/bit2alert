@@ -1,0 +1,118 @@
+\section{HTTP in breve}\label{sec:http-in-breve}
+
+HTTP è il protocollo applicativo del Web: il client invia una richiesta, il server restituisce una risposta. Su HTTP viaggiano anche \hyperref[sec:dns-cifrato]{DoH}, le sfide \hyperref[sub:acme-passo-per-passo-rfc-8555]{ACME}, il file di configurazione del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy}, le API e buona parte del traffico dei malware.
+
+\subsection{Richiesta e risposta}\phantomsection\label{sub:richiesta-e-risposta}
+
+\begin{codice}
+GET /index.html HTTP/1.1
+Host: www.example.com
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)
+Accept: text/html
+Cookie: session=7f3a9c
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 1256
+Set-Cookie: session=7f3a9c; Secure; HttpOnly
+Strict-Transport-Security: max-age=31536000
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  La prima riga della richiesta contiene \textbf{metodo}, percorso e versione. Seguono le intestazioni, una riga vuota ed eventualmente il corpo, per esempio i dati di un modulo.
+\item
+  L'intestazione \textbf{Host} permette a un solo IP di ospitare migliaia di siti (virtual hosting). In HTTPS il server deve scegliere il \hyperref[mod:certificati-certification-authority-e-tls]{certificato} prima ancora di leggere la richiesta: per questo il nome viaggia anche nell'\hyperref[sec:il-certificato-dentro-tls-1-3]{SNI} del \hyperref[sec:il-certificato-dentro-tls-1-3]{ClientHello}.
+\item
+  HTTP è senza stato: ogni richiesta è indipendente. Le sessioni si costruiscono con i \textbf{cookie}, e chi ruba un cookie di sessione si presenta come l'utente senza conoscerne la password.
+\item
+  \textbf{HTTPS} è HTTP dentro una connessione \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS}, sulla porta 443. L'intestazione \textbf{HSTS} dice al browser di usare solo HTTPS per quel sito, e impedisce di ignorare gli \hyperref[sub:gli-errori-piu-comuni-e-che]{errori di certificato}.
+\end{itemize}
+
+\subsection{Metodi e codici di stato}\phantomsection\label{sub:metodi-e-codici-di-stato}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.2300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.7700}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metodo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Uso
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GET & Chiede una risorsa \\
+POST & Invia dati: moduli, caricamenti, chiamate alle API \\
+PUT, PATCH, DELETE & Crea, modifica o cancella una risorsa (API REST) \\
+HEAD, OPTIONS & Solo le intestazioni; i metodi permessi \\
+CONNECT & Chiede a un proxy di aprire un tunnel verso host:porta, per esempio per HTTPS \\
+\end{longtable}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Codice
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Per un SOC
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+200 OK & Tutto bene & \\
+301, 302 & Reindirizzamento, nell'intestazione Location & Catene di redirect sono tipiche del phishing e dei kit di exploit \\
+304 & Non modificato: usa la tua copia in cache & \\
+400 & Richiesta malformata & Scanner e tentativi di exploit \\
+401, 403 & Autenticazione richiesta; accesso negato & Raffiche di 401 indicano tentativi sulle password \\
+404 & Risorsa inesistente & Centinaia di 404 da una sorgente: ricerca di file e cartelle nascosti \\
+407 & Il proxy chiede l'autenticazione & \\
+429 & Troppe richieste & Limitazione attiva contro un abuso \\
+500, 502, 503, 504 & Errore del server, del proxy o del server dietro di lui & Un picco può essere un attacco o un guasto \\
+\end{longtable}
+
+\subsection{Le versioni}\phantomsection\label{sub:le-versioni}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{HTTP/1.1} (1997; oggi RFC 9110 e RFC 9112): testuale, una richiesta alla volta per connessione. I browser aprono più connessioni \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} in parallelo verso lo stesso sito.
+\item
+  \textbf{HTTP/2} (2015, RFC 9113): binario, molte richieste contemporanee (\emph{stream}) su una sola connessione TCP, intestazioni compresse. In pratica si usa solo dentro TLS, scelto con l'estensione ALPN (``h2'').
+\item
+  \textbf{HTTP/3} (2022, RFC 9114): gli stessi concetti su \hyperref[sub:una-nota-su-quic]{QUIC}, quindi su \hyperref[sec:udp-campo-per-campo]{UDP} 443. Il server lo annuncia con l'intestazione Alt-Svc o con il record \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} \hyperref[mod:dns-i-record-e-il-file]{HTTPS}.
+\end{itemize}
+
+\subsection{Proxy, reverse proxy e CDN}\phantomsection\label{sub:proxy-reverse-proxy-e-cdn}
+
+\begin{itemize}
+\tightlist
+\item
+  Il \textbf{proxy} aziendale (forward proxy) riceve le richieste dei client e le inoltra a Internet. Il browser lo conosce per configurazione esplicita oppure da un file PAC, trovato anche con \hyperref[sec:le-opzioni-da-conoscere]{WPAD}. Per un sito HTTPS il client invia \texttt{CONNECT\ www.example.com:443} e il proxy si limita a fare da tunnel, a meno che non faccia \hyperref[sub:l-ispezione-tls]{ispezione TLS}.
+\item
+  Il \textbf{reverse proxy} sta davanti ai server: bilancia il carico, termina il TLS, fa da \hyperref[sub:che-cosa-guarda-un-firewall]{WAF} (nginx, HAProxy, F5). Il server dietro di lui vede come mittente il proxy, e l'IP vero del client arriva nell'intestazione X-Forwarded-For: va registrata, altrimenti i log non dicono chi ha fatto cosa.
+\item
+  Una \textbf{CDN} (Cloudflare, Akamai, Fastly) è una rete mondiale di reverse proxy. Il DNS risponde con un \hyperref[sec:quando-c-e-un-cname]{CNAME} verso la CDN e con l'IP del nodo più vicino. Lo stesso IP serve migliaia di siti diversi: bloccare un IP di una CDN non serve, bisogna ragionare per nome di dominio.
+\end{itemize}
+
+\subsection{Che cosa guarda un SOC}\phantomsection\label{sub:che-cosa-guarda-un-soc-3}
+
+\begin{itemize}
+\tightlist
+\item
+  I \textbf{log del proxy} riportano utente, URL, metodo, codice di stato, byte, User-Agent e categoria del sito. Sono, con quelli DNS, la fonte principale per seguire un malware.
+\item
+  \textbf{Beaconing}: richieste a intervalli regolari, per esempio ogni 60 secondi con poca variazione, sempre verso lo stesso dominio. È il comportamento tipico di un malware che contatta il proprio server di comando (MITRE T1071.001).
+\item
+  User-Agent insoliti dalle postazioni degli utenti (python-requests, curl, Windows\-PowerShell), POST grandi verso domini sconosciuti, eseguibili scaricati da domini registrati da pochi giorni.
+\item
+  Nei log del \textbf{WAF} e dei server web: sequenze di 404, tentativi di SQL injection o di attraversamento dei percorsi (\texttt{../}), raffiche di 401 sulla pagina di login. Lo sfruttamento di un'applicazione esposta su Internet è la tecnica MITRE T1190.
+\end{itemize}

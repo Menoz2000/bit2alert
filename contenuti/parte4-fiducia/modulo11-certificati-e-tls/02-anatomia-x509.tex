@@ -1,0 +1,143 @@
+\section{Anatomia di un certificato X.509}\label{sec:anatomia-di-un-certificato-x-509}
+
+Un certificato X.509 versione 3 ha tre parti: i dati da firmare (\emph{tbsCertificate}, ``to be signed''), l'algoritmo di firma usato dalla CA e la firma stessa. Chi riceve il certificato ricalcola l'hash dei dati e verifica la firma con la chiave pubblica della CA.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/14-x509-anatomia}
+  \caption{Anatomia di un certificato X.509: 3 parti}
+  \label{fig:anatomia-di-un-certificato}
+\end{figure}
+
+Basta cambiare un solo bit dei dati, per esempio un nome nel \hyperref[sub:le-estensioni-che-contano]{SAN}, e la firma non si verifica più: per questo nessuno può modificare un certificato senza la chiave della CA.
+
+\subsection{I campi principali}\phantomsection\label{sub:i-campi-principali}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3900}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4100}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenuto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempio
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Version & Versione del formato; quasi sempre v3 & 3 \\
+Serial Number & Numero unico assegnato dalla CA; per le CA pubbliche contiene almeno 64 bit casuali & 04:9f:2b:\ldots:c1 \\
+Signature Algorithm & Algoritmo con cui la CA ha firmato & sha256WithRSAEncryption, ecdsa-with-SHA384 \\
+Issuer & Nome (Distinguished Name) della CA che ha emesso il certificato & CN=Esempio CA Intermedia 1, O=Esempio Trust \\
+Validity & Inizio e fine della validità (notBefore, notAfter) & dal 20/11/2026 al 18/02/2027 \\
+Subject & Nome del titolare; per un sito web spesso solo il CN & CN=www.example.com \\
+Subject Public Key Info & Algoritmo e chiave pubblica del titolare & EC P-256 oppure RSA 2048 \\
+Extensions & Informazioni aggiuntive, descritte sotto & \\
+\end{longtable}
+
+\subsection{Le estensioni che contano}\phantomsection\label{sub:le-estensioni-che-contano}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Subject Alternative Name (SAN)}: l'elenco dei nomi per cui il certificato vale, per esempio DNS:example.com e DNS:www.example.com, oppure indirizzi IP. I browser guardano solo questo campo: il Common Name del Subject è ignorato da anni.
+\item
+  \textbf{Basic Constraints}: CA:TRUE o CA:FALSE, più un'eventuale lunghezza massima della catena (pathLen). Un certificato foglia deve avere CA:FALSE, altrimenti potrebbe firmare a sua volta altri certificati.
+\item
+  \textbf{Key Usage}: le operazioni permesse alla chiave, per esempio digitalSignature per un server, keyCertSign e cRLSign per una CA.
+\item
+  \textbf{Extended Key Usage (EKU)}: lo scopo del certificato. serverAuth per i siti, clientAuth per l'autenticazione dei client, codeSigning per il software, emailProtection per S/MIME.
+\item
+  \textbf{Authority e Subject Key Identifier}: impronte che collegano il certificato alla chiave della CA che l'ha firmato; servono a costruire la catena.
+\item
+  \textbf{Authority Information Access (AIA)}: dove scaricare il certificato della CA emittente ed eventualmente l'indirizzo del servizio \hyperref[sub:ocsp-online-certificate-status-protocol]{OCSP}.
+\item
+  \textbf{\hyperref[sub:crl-certificate-revocation-list]{CRL} Distribution Points}: dove scaricare la lista dei certificati revocati.
+\item
+  \textbf{Certificate Policies}: il tipo di validazione, indicato da un codice (OID): 2.23.140.1.2.1 per \hyperref[sub:tre-livelli-di-validazione]{DV}, 2.23.140.1.2.2 per OV, 2.23.140.1.1 per EV.
+\item
+  \textbf{\hyperref[sub:come-funziona]{SCT}} (Signed Certificate Timestamps): le prove che il certificato è stato registrato nei log di \hyperref[sec:certificate-transparency]{Certificate Transparency}.
+\item
+  Ogni estensione può essere marcata \textbf{critical}: un client che non la capisce deve rifiutare il certificato.
+\end{itemize}
+
+\subsection{Come appare con openssl}\phantomsection\label{sub:come-appare-con-openssl}
+
+Un certificato d'esempio (nomi e numeri illustrativi), letto con \texttt{openssl\ x509\ -in\ cert.pem\ -noout\ -text}:
+
+\begin{codice}
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 04:9f:2b:...:c1
+        Signature Algorithm: ecdsa-with-SHA384
+        Issuer: C = IT, O = Esempio Trust, CN = Esempio CA Intermedia 1
+        Validity
+            Not Before: Nov 20 08:00:00 2026 GMT
+            Not After : Feb 18 07:59:59 2027 GMT
+        Subject: CN = www.example.com
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                ASN1 OID: prime256v1
+        X509v3 extensions:
+            X509v3 Key Usage: critical
+                Digital Signature
+            X509v3 Extended Key Usage:
+                TLS Web Server Authentication
+            X509v3 Basic Constraints: critical
+                CA:FALSE
+            X509v3 Subject Key Identifier: 3A:...:7C
+            X509v3 Authority Key Identifier: 14:...:9B
+            Authority Information Access:
+                CA Issuers - URI:http://ca.example.net/int1.crt
+            X509v3 Subject Alternative Name:
+                DNS:example.com, DNS:www.example.com
+            X509v3 Certificate Policies:
+                Policy: 2.23.140.1.2.1
+            X509v3 CRL Distribution Points:
+                Full Name:
+                  URI:http://ca.example.net/int1.crl
+            CT Precertificate SCTs:
+                Signed Certificate Timestamp: ...
+    Signature Algorithm: ecdsa-with-SHA384
+    Signature Value:
+        30:65:02:31:...
+\end{codice}
+
+Si riconoscono un certificato DV di 90 giorni, una chiave a curva ellittica P-256 e una CA intermedia che firma con ECDSA e SHA-384.
+
+\subsection{Formati e file}\phantomsection\label{sub:formati-e-file}
+
+La struttura è descritta in ASN.1 e codificata in binario \textbf{DER}. Il formato \textbf{PEM} è lo stesso DER in Base64, racchiuso tra \texttt{-\/-\/-\/-\/-BEGIN\ CERTIFICATE-\/-\/-\/-\/-} e \texttt{-\/-\/-\/-\/-END\ CERTIFICATE-\/-\/-\/-\/-}. Un file PEM può contenere più certificati uno dopo l'altro, cioè una catena.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Estensione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenuto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Attenzione
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+.pem, .crt, .cer & Un certificato o una catena, in PEM o DER & Su Windows .cer è spesso DER \\
+.der & Un certificato in binario & \\
+.key & Una chiave privata & Non va mai condivisa; permessi del file ristretti \\
+.csr & Una richiesta di certificato (PKCS\#10) & Contiene solo la chiave pubblica \\
+.p12, .pfx & PKCS\#12: certificato, chiave privata ed eventuale catena, protetti da password & È il formato di esportazione di Windows: chi lo ruba e indovina la password ha la chiave \\
+.p7b & PKCS\#7: solo certificati, senza chiavi & Usato per distribuire catene \\
+.p7m & Documento con \hyperref[sub:firma-digitale-qualificata-ed-eidas]{firma digitale} CAdES & Il formato della firma digitale italiana \\
+\end{longtable}
+
+Due conversioni frequenti: \texttt{openssl\ x509\ -in\ cert.der\ -inform\ der\ -out\ cert.pem} (da DER a PEM) e \texttt{openssl\ pkcs12\ -in\ bundle.pfx\ -nodes} (estrae certificati e chiave in chiaro: da usare con cautela).

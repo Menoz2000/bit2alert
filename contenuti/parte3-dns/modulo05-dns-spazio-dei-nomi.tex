@@ -1,0 +1,76 @@
+\chapter{DNS: lo spazio dei nomi e gli attori}\label{mod:dns-lo-spazio-dei-nomi-e}
+
+Il DNS è un database distribuito e gerarchico. Nessun server conosce tutti i nomi, ma ognuno sa a chi \hyperref[sec:dominio-zona-delega]{delegare} la parte che non gestisce.
+
+\section{Da HOSTS.TXT al DNS}\label{sec:da-hosts-txt-al-dns}
+
+Fino ai primi anni '80, i nomi di ARPANET stavano in un unico file, HOSTS.TXT, mantenuto da SRI-NIC e scaricato da tutti: non poteva crescere. Paul Mockapetris progettò il DNS nel 1983; le specifiche di base attuali sono RFC 1034 (concetti) e RFC 1035 (implementazione), del 1987.
+
+Il file hosts sopravvive ancora: /etc/hosts su Linux, C:\textbackslash Windows\textbackslash System32\textbackslash drivers\textbackslash etc\textbackslash hosts su Windows. Il sistema lo consulta prima del DNS, e per questo il malware ama modificarlo.
+
+\section{L'albero dei nomi}\label{sec:l-albero-dei-nomi}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/11-dns-albero}
+  \caption{Albero dei nomi DNS: zona e delega}
+  \label{fig:albero-dei-nomi-dns}
+\end{figure}
+
+La zona example.com contiene www e mail; eu.example.com è \hyperref[sec:dominio-zona-delega]{delegata} con record NS e diventa una zona separata, servita da altri server.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Radice (root)}: non ha nome e si scrive come il punto finale.
+\item
+  \textbf{TLD (top-level domain)}: generici come .com, .org, .app, nazionali come .it e .de, e .arpa per l'infrastruttura (il \hyperref[sec:dns-inverso-da-ip-a-nome]{DNS inverso}).
+\item
+  \textbf{Secondo livello e sottodomini}: example.com, poi www.example.com e così via, da destra (generale) a sinistra (specifico).
+\item
+  \textbf{FQDN}: il nome completo e assoluto, con il punto finale: \texttt{www.example.com.}. Ogni \hyperref[sec:come-si-scrive-un-nome-le]{etichetta} può avere al massimo 63 byte, il nome intero 255 byte. Maiuscole e minuscole sono equivalenti.
+\end{itemize}
+
+\section{Dominio, zona, delega}\label{sec:dominio-zona-delega}
+
+\begin{itemize}
+\tightlist
+\item
+  Un \textbf{dominio} è un sottoalbero di nomi: tutto ciò che sta sotto example.com.
+\item
+  Una \textbf{zona} è la parte dell'albero gestita come un'unità da un insieme di server \hyperref[sec:gli-attori-2]{autoritativi}, descritta da un \hyperref[sec:un-file-di-zona-d-esempio]{file di zona}.
+\item
+  La \textbf{delega} avviene quando la zona padre inserisce record NS che indicano i server della figlia. Per esempio la zona com. contiene \texttt{example.com.\ NS\ ns1.example.com.}: da lì in giù decidono i server di example.com.
+\item
+  Un dominio può contenere più zone: example.com può delegare eu.example.com a un altro team, con server propri.
+\item
+  \textbf{Glue record}: se il server indicato sta dentro la zona delegata (ns1.example.com per example.com), il padre deve fornire anche il suo indirizzo IP. Altrimenti, per trovare ns1.example.com bisognerebbe prima chiedere a ns1.example.com.
+\end{itemize}
+
+\section{Gli attori}\label{sec:gli-attori-2}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2277}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3861}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3861}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Attore
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ruolo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempi
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Stub resolver & La libreria del sistema operativo: delega tutto il lavoro e tiene una piccola cache & Servizio Client DNS di Windows, systemd-resolved, glibc \\
+Resolver ricorsivo & Fa la ricerca completa per conto dei client e mette in cache le risposte & Il resolver dell'operatore, 1.1.1.1 (Cloudflare), 8.8.8.8 (Google), 9.9.9.9 (Quad9), Unbound, il domain controller di Active Directory \\
+Forwarder & Non risolve da solo: inoltra le domande a un altro resolver & Router di casa, dnsmasq, Windows DNS con forwarder configurati \\
+Root server & Sa chi gestisce ogni \hyperref[sec:l-albero-dei-nomi]{TLD} & 13 identità logiche, da a.root-servers.net a m.root-servers.net, replicate in anycast in oltre mille sedi \\
+Server TLD & Sa quali sono i server autoritativi di ogni dominio sotto il TLD & a.gtld-servers.net per .com, i server del Registro .it per .it \\
+Server autoritativo & Possiede la zona e dà la risposta definitiva, con il \hyperref[sec:l-intestazione-12-byte]{flag AA} & BIND, PowerDNS, Windows DNS, Route 53, Cloudflare DNS \\
+\end{longtable}
+
+Le identità root sono 13 per un limite storico: i loro nomi e indirizzi dovevano stare in una risposta \hyperref[sec:udp-campo-per-campo]{UDP} di 512 byte. Con l'anycast lo stesso IP è annunciato da molte sedi, e l'instradamento porta ogni domanda a quella più vicina.

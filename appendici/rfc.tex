@@ -1,0 +1,42 @@
+\chapter{Le RFC di riferimento}\label{app:le-rfc-di-riferimento}
+
+Le specifiche ufficiali, per andare alla fonte di ogni dettaglio.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.4100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5900}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Argomento
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+RFC
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Fondamenti: IPv4, ICMP, UDP, TCP & \href{https://www.rfc-editor.org/rfc/rfc791}{RFC 791}, \href{https://www.rfc-editor.org/rfc/rfc792}{RFC 792}, \href{https://www.rfc-editor.org/rfc/rfc768}{RFC 768}, \href{https://www.rfc-editor.org/rfc/rfc9293}{RFC 9293} \\
+ARP, IPv6, indirizzi privati, NAT & \href{https://www.rfc-editor.org/rfc/rfc826}{RFC 826}, \href{https://www.rfc-editor.org/rfc/rfc8200}{RFC 8200}, \href{https://www.rfc-editor.org/rfc/rfc1918}{RFC 1918}, \href{https://www.rfc-editor.org/rfc/rfc3022}{RFC 3022} \\
+DHCP e opzioni & \href{https://www.rfc-editor.org/rfc/rfc2131}{RFC 2131}, \href{https://www.rfc-editor.org/rfc/rfc2132}{RFC 2132} \\
+Opzione 82 (relay agent) & \href{https://www.rfc-editor.org/rfc/rfc3046}{RFC 3046} \\
+Indirizzi link-local (APIPA) & \href{https://www.rfc-editor.org/rfc/rfc3927}{RFC 3927} \\
+Rilevamento dei conflitti con ARP & \href{https://www.rfc-editor.org/rfc/rfc5227}{RFC 5227} \\
+DHCPv6 & \href{https://www.rfc-editor.org/rfc/rfc8415}{RFC 8415} \\
+SLAAC e Router Advertisement & \href{https://www.rfc-editor.org/rfc/rfc4862}{RFC 4862}, \href{https://www.rfc-editor.org/rfc/rfc4861}{RFC 4861}, \href{https://www.rfc-editor.org/rfc/rfc8106}{RFC 8106} \\
+DNS: concetti e protocollo & \href{https://www.rfc-editor.org/rfc/rfc1034}{RFC 1034}, \href{https://www.rfc-editor.org/rfc/rfc1035}{RFC 1035} \\
+Cache negativa, serve-stale & \href{https://www.rfc-editor.org/rfc/rfc2308}{RFC 2308}, \href{https://www.rfc-editor.org/rfc/rfc8767}{RFC 8767} \\
+EDNS(0), DNS su TCP & \href{https://www.rfc-editor.org/rfc/rfc6891}{RFC 6891}, \href{https://www.rfc-editor.org/rfc/rfc7766}{RFC 7766} \\
+Trasferimenti, NOTIFY, TSIG, UPDATE & \href{https://www.rfc-editor.org/rfc/rfc1995}{RFC 1995}, \href{https://www.rfc-editor.org/rfc/rfc1996}{RFC 1996}, \href{https://www.rfc-editor.org/rfc/rfc8945}{RFC 8945}, \href{https://www.rfc-editor.org/rfc/rfc2136}{RFC 2136} \\
+QNAME minimisation & \href{https://www.rfc-editor.org/rfc/rfc9156}{RFC 9156} \\
+DNSSEC & \href{https://www.rfc-editor.org/rfc/rfc4033}{RFC 4033}, \href{https://www.rfc-editor.org/rfc/rfc4034}{RFC 4034}, \href{https://www.rfc-editor.org/rfc/rfc4035}{RFC 4035}, \href{https://www.rfc-editor.org/rfc/rfc5155}{RFC 5155} (NSEC3) \\
+DNS cifrato & \href{https://www.rfc-editor.org/rfc/rfc7858}{RFC 7858} (DoT), \href{https://www.rfc-editor.org/rfc/rfc8484}{RFC 8484} (DoH), \href{https://www.rfc-editor.org/rfc/rfc9250}{RFC 9250} (DoQ), \href{https://www.rfc-editor.org/rfc/rfc9462}{RFC 9462} (DDR), \href{https://www.rfc-editor.org/rfc/rfc9463}{RFC 9463} (DNR) \\
+Record SVCB e HTTPS, Extended DNS Errors & \href{https://www.rfc-editor.org/rfc/rfc9460}{RFC 9460}, \href{https://www.rfc-editor.org/rfc/rfc8914}{RFC 8914} \\
+Happy Eyeballs & \href{https://www.rfc-editor.org/rfc/rfc8305}{RFC 8305} \\
+Risoluzione locale: mDNS, DNS-SD, LLMNR & \href{https://www.rfc-editor.org/rfc/rfc6762}{RFC 6762}, \href{https://www.rfc-editor.org/rfc/rfc6763}{RFC 6763}, \href{https://www.rfc-editor.org/rfc/rfc4795}{RFC 4795} \\
+Posta: SPF, DKIM, DMARC, MTA-STS & \href{https://www.rfc-editor.org/rfc/rfc7208}{RFC 7208}, \href{https://www.rfc-editor.org/rfc/rfc6376}{RFC 6376}, \href{https://www.rfc-editor.org/rfc/rfc9989}{RFC 9989}, \href{https://www.rfc-editor.org/rfc/rfc8461}{RFC 8461} \\
+Registrazione dei domini: RDAP & \href{https://www.rfc-editor.org/rfc/rfc9082}{RFC 9082}, \href{https://www.rfc-editor.org/rfc/rfc9083}{RFC 9083} \\
+IPsec e IKEv2 & \href{https://www.rfc-editor.org/rfc/rfc4301}{RFC 4301}, \href{https://www.rfc-editor.org/rfc/rfc7296}{RFC 7296} \\
+HTTP: semantica, HTTP/1.1, HTTP/2, HTTP/3 & \href{https://www.rfc-editor.org/rfc/rfc9110}{RFC 9110}, \href{https://www.rfc-editor.org/rfc/rfc9112}{RFC 9112}, \href{https://www.rfc-editor.org/rfc/rfc9113}{RFC 9113}, \href{https://www.rfc-editor.org/rfc/rfc9114}{RFC 9114} \\
+\end{longtable}
+
+Per certificati e PKI: \href{https://www.rfc-editor.org/rfc/rfc5280}{RFC 5280} (profilo X.509), \href{https://www.rfc-editor.org/rfc/rfc6960}{RFC 6960} (OCSP), \href{https://www.rfc-editor.org/rfc/rfc8555}{RFC 8555} (ACME), \href{https://www.rfc-editor.org/rfc/rfc8659}{RFC 8659} (CAA), \href{https://www.rfc-editor.org/rfc/rfc6962}{RFC 6962} e \href{https://www.rfc-editor.org/rfc/rfc9162}{RFC 9162} (Certificate Transparency), \href{https://www.rfc-editor.org/rfc/rfc8446}{RFC 8446} (TLS 1.3).

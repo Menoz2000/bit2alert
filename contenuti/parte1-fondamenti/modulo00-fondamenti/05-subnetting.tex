@@ -1,0 +1,146 @@
+\section{Subnetting passo per passo}\label{sec:subnetting-passo-per-passo}
+
+La \hyperref[sub:maschera-e-notazione-cidr]{maschera} divide l'indirizzo in rete e host. Un AND bit a bit tra indirizzo e maschera dà l'indirizzo di rete, e da quello si ricava tutto il resto.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/03-subnet-binario}
+  \caption{192.0.2.105/26 in binario: rete e host}
+  \label{fig:192-0-2-105}
+\end{figure}
+
+La maschera copia la parte di rete e azzera quella di host: si ottiene l'indirizzo di rete. Con i bit di host tutti a 1 si ottiene invece il broadcast.
+
+\subsection{Maschera e notazione CIDR}\phantomsection\label{sub:maschera-e-notazione-cidr}
+
+\begin{itemize}
+\tightlist
+\item
+  La maschera è un numero di 32 bit con tutti 1 nella parte di rete e tutti 0 nella parte host, sempre contigui. 255.255.255.0 ha 24 uni e si scrive \textbf{/24} (notazione CIDR).
+\item
+  Un ottetto di maschera può valere solo 0, 128, 192, 224, 240, 248, 252, 254 o 255.
+\item
+  Con un prefisso /p restano h = 32 − p bit di host: la subnet ha 2\^{}h indirizzi, di cui 2\^{}h − 2 assegnabili agli host. Il primo identifica la rete, l'ultimo è il broadcast.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1604}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2547}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1698}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1981}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2170}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Prefisso
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Maschera
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Indirizzi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Host assegnabili
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Uso tipico
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+/24 & 255.255.255.0 & 256 & 254 & La LAN classica \\
+/25 & 255.255.255.128 & 128 & 126 & \\
+/26 & 255.255.255.192 & 64 & 62 & \\
+/27 & 255.255.255.224 & 32 & 30 & \\
+/28 & 255.255.255.240 & 16 & 14 & Una piccola \hyperref[sub:dmz-e-segmentazione]{DMZ} \\
+/29 & 255.255.255.248 & 8 & 6 & Blocchi di IP pubblici dati dagli operatori \\
+/30 & 255.255.255.252 & 4 & 2 & Collegamento tra due router \\
+/31 & 255.255.255.254 & 2 & 2 & Collegamento tra due router senza rete né broadcast (RFC 3021) \\
+/32 & 255.255.255.255 & 1 & 1 & Un singolo host: regole \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall}, \hyperref[sub:indirizzi-speciali-da-riconoscere-a-colpo]{loopback} di un router \\
+\end{longtable}
+
+\subsection{Esempio svolto: 192.0.2.105/26}\phantomsection\label{sub:esempio-svolto-192-0-2-105}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  /26 significa 255.255.255.192. Solo l'ultimo ottetto è ``misto'': nella maschera vale \texttt{11000000}.
+\item
+  L'ultimo ottetto dell'indirizzo, 105, in binario è \texttt{01101001}.
+\item
+  AND bit a bit: \texttt{01101001} AND \texttt{11000000} = \texttt{01000000} = 64. La rete è \textbf{192.0.2.64}.
+\item
+  Restano 6 bit di host: il blocco è di 2⁶ = 64 indirizzi, da 192.0.2.64 a 192.0.2.127.
+\item
+  Il broadcast ha tutti i bit di host a 1: \texttt{01111111} = 127, cioè \textbf{192.0.2.127}.
+\item
+  Gli host assegnabili vanno da 192.0.2.65 a 192.0.2.126: sono 62.
+\end{enumerate}
+
+La scorciatoia del ``numero magico'': 256 − 192 = 64. Le subnet iniziano ai multipli di 64 (0, 64, 128, 192), e 105 cade nel blocco che inizia a 64.
+
+\subsection{Locale o remoto? La decisione dell'host}\phantomsection\label{sub:locale-o-remoto-la-decisione-dell}
+
+Prima di spedire un pacchetto, l'host applica la propria maschera all'IP di destinazione e confronta il risultato con la propria rete:
+
+\begin{itemize}
+\tightlist
+\item
+  Da 192.0.2.105/26 verso 192.0.2.100: 100 AND 192 = 64, stessa rete. L'host chiede con \hyperref[sec:arp-e-neighbor-discovery]{ARP} il \hyperref[sub:l-indirizzo-mac]{MAC} di 192.0.2.100 e consegna direttamente.
+\item
+  Da 192.0.2.105/26 verso 192.0.2.53: 53 = \texttt{00110101}, AND 192 = 0, quindi rete 192.0.2.0, diversa da 192.0.2.64. Il pacchetto va al \textbf{\hyperref[sec:gateway-e-routing]{gateway}}, anche se l'indirizzo ``sembra vicino''. Con la /24 usata nel resto della guida, invece, 192.0.2.53 è locale.
+\item
+  Da 192.0.2.105/26 verso 203.0.113.10: rete diversa, quindi al gateway.
+\end{itemize}
+
+Una maschera sbagliata produce guasti tipici. Se è troppo larga, l'host crede locale una destinazione remota e manda richieste ARP a cui nessuno risponde. Se è troppo stretta, manda al gateway traffico che era locale.
+
+\subsection{Esempio svolto: dividere una /24 con maschere diverse (VLSM)}\phantomsection\label{sub:esempio-svolto-dividere-una-24-con}
+
+Devi ricavare da 198.51.100.0/24 una rete Uffici da 100 host, una Laboratorio da 50, una Server da 20 e due collegamenti punto-punto tra router. La regola: si parte dalla rete più grande, e ogni blocco inizia a un multiplo della propria dimensione.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1756}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1374}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1298}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1985}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1603}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1985}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Rete
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Host richiesti
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Prefisso
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Indirizzo di rete
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Host assegnabili
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Broadcast
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Uffici & 100 & /25 (126 host) & 198.51.100.0 & da .1 a .126 & 198.51.100.127 \\
+Laboratorio & 50 & /26 (62 host) & 198.51.100.128 & da .129 a .190 & 198.51.100.191 \\
+Server & 20 & /27 (30 host) & 198.51.100.192 & da .193 a .222 & 198.51.100.223 \\
+Collegamento R1--R2 & 2 & /30 & 198.51.100.224 & .225 e .226 & 198.51.100.227 \\
+Collegamento R2--R3 & 2 & /30 & 198.51.100.228 & .229 e .230 & 198.51.100.231 \\
+\end{longtable}
+
+Restano liberi 198.51.100.232/29 e 198.51.100.240/28, utili per crescere.
+
+\subsection{Aggregazione delle rotte}\phantomsection\label{sub:aggregazione-delle-rotte}
+
+Il percorso inverso: quattro reti contigue, da 10.1.0.0/24 a 10.1.3.0/24, si riassumono in \textbf{10.1.0.0/22}, che copre da 10.1.0.0 a 10.1.3.255. Un router annuncia una sola rotta invece di quattro, e le tabelle di routing restano piccole.
+
+\subsection{Due esercizi lampo}\phantomsection\label{sub:due-esercizi-lampo}
+
+\begin{itemize}
+\tightlist
+\item
+  172.16.45.200/20: la maschera è 255.255.240.0, il numero magico sul terzo ottetto è 16 e 45 cade nel blocco 32--47. Rete 172.16.32.0, broadcast 172.16.47.255, 2¹² − 2 = 4094 host.
+\item
+  10.10.10.10/30: numero magico 4, blocco 8--11. Rete 10.10.10.8, host .9 e .10, broadcast 10.10.10.11.
+\end{itemize}

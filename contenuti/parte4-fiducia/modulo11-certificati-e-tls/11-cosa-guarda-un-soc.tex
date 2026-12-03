@@ -1,0 +1,42 @@
+\section{Che cosa guarda un SOC}\label{sec:che-cosa-guarda-un-soc}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3200}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Da osservare
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Perché
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Certificati in scadenza & Inventario dei certificati, scanner, monitor \hyperref[sec:certificate-transparency]{CT} & Un certificato scaduto ferma un servizio \\
+Nuovi certificati per i domini aziendali & Log CT (crt.sh, certstream, servizi di monitoraggio) & Emissioni non autorizzate e domini di phishing simili \\
+Root aggiunte agli endpoint & Sysmon eventi 12 e 13 sotto HKLM\textbackslash SOFTWARE\textbackslash Microsoft\textbackslash SystemCertificates\textbackslash ROOT, log CAPI2, EDR & Intercettazione \hyperref[sec:http-in-breve]{HTTPS} (MITRE T1553.004) \\
+Certificati \hyperref[sub:certificati-autofirmati]{autofirmati} o con emittenti strani verso Internet & \hyperref[sec:leggere-i-log-dns-log-e]{Zeek} (ssl.log, x509.log), log del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} & Server di comando e controllo \\
+Impronte \hyperref[sub:che-cosa-cambia-per-un-soc]{JA3} e JA4 dei client \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} & Zeek, Suricata, \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} di nuova generazione & Strumenti e malware noti, anche senza decifrare \\
+Richieste anomale alla CA interna & Eventi 4886 e 4887 di \hyperref[sub:la-pki-aziendale]{AD CS} & Abuso dei modelli di certificato (ESC1 e simili) \\
+Chiavi private nei repository & Secret scanning (GitHub, gitleaks, trufflehog) & Impersonificazione dei servizi \\
+Errori di certificato su molti utenti insieme & Log del proxy, telemetria dei browser & Intercettazione in corso oppure catena configurata male \\
+\end{longtable}
+
+\subsection{Un caso: una root sconosciuta su un PC}\phantomsection\label{sub:un-caso-una-root-sconosciuta-su}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  L'EDR segnala la scrittura di una nuova chiave sotto HKLM\textbackslash SOFTWARE\textbackslash Microsoft\textbackslash SystemCertificates\textbackslash ROOT\textbackslash Certificates, fatta da un eseguibile in \%AppData\%.
+\item
+  Verifichi il certificato e da quando c'è: \texttt{Get-ChildItem\ Cert:\textbackslash{}LocalMachine\textbackslash{}Root\ \textbar{}\ Sort-Object\ NotBefore\ -Descending\ \textbar{}\ Select-Object\ -First\ 5\ Subject,\ Thumbprint,\ NotBefore}. Controlli se è una root distribuita dalla Group Policy aziendale: in questo caso non lo è.
+\item
+  Controlli se il PC naviga attraverso un proxy locale o un file PAC impostato dallo stesso processo: è lo schema tipico dei trojan bancari.
+\item
+  Isoli il PC, rimuovi la root e il malware, fai cambiare le credenziali usate da quel PC e cerchi la stessa impronta (thumbprint) su tutti gli altri endpoint.
+\end{enumerate}

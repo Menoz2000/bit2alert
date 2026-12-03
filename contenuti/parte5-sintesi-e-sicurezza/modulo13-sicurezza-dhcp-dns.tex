@@ -1,0 +1,276 @@
+\chapter{Sicurezza di DHCP e DNS: attacchi e rilevamento in un SOC}\label{mod:sicurezza-di-dhcp-e-dns-attacchi}
+
+\hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} ricevono fiducia per definizione e li usano tutti. Per questo sono bersagli e canali molto sfruttati, ma anche tra le fonti di log più preziose per un SOC.
+
+\section{Attacchi a DHCP}\label{sec:attacchi-a-dhcp}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2596}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2885}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2019}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Attacco
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come funziona
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Effetto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Difesa
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Starvation & Migliaia di DISCOVER con \hyperref[sub:l-indirizzo-mac]{MAC} falsi (per esempio con Yersinia) esauriscono il pool & Negazione del servizio: i nuovi client finiscono in 169.254.x.x & \hyperref[sub:come-impara-uno-switch]{Port security} (pochi MAC per porta), limite di velocità del DHCP snooping \\
+Server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} malevolo (rogue) & L'attaccante risponde prima del server vero e si indica come \hyperref[sec:gateway-e-routing]{gateway} o \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, spesso dopo una starvation & Man-in-the-middle su tutto il traffico o sulle risoluzioni (MITRE T1557.003) & DHCP snooping: solo le porte fidate possono inviare OFFER e ACK \\
+TunnelVision (CVE-2024-3661) & Un server malevolo invia con l'\hyperref[sec:le-opzioni-da-conoscere]{opzione 121} rotte più specifiche di quelle della \hyperref[sec:vpn-e-tunnel]{VPN} & Il traffico esce fuori dal tunnel senza che la VPN risulti disconnessa & Regole \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} sul client VPN, namespace di rete su Linux. Android non implementa l'opzione 121 e non è vulnerabile \\
+WPAD & Il client cerca la configurazione del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} via DHCP (opzione 252) o cercando il nome wpad; l'attaccante gliela fornisce & Intercettazione del traffico web e furto di hash NTLM & Disattivare il rilevamento automatico del proxy. Windows DNS Server blocca di default i nomi wpad e isatap \\
+\hyperref[sec:ipv6-slaac-e-dhcpv6]{Router Advertisement} falsi (\hyperref[sec:ipv6-in-breve]{IPv6}) & Annunci di router contraffatti & Man-in-the-middle in IPv6, anche su reti che si credono solo \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} & RA Guard, DHCPv6 Guard \\
+\end{longtable}
+
+Il DHCP snooping fa anche un'altra cosa: costruisce una tabella MAC, IP, porta e \hyperref[sub:vlan-e-802-1q]{VLAN}. La usano Dynamic ARP Inspection e IP Source Guard per bloccare \hyperref[sub:perche-arp-e-fragile-l-arp]{ARP spoofing} e IP falsificati.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/18-mitm-lan}
+  \caption{Man-in-the-middle in LAN: prima e dopo}
+  \label{fig:man-in-the-middle}
+\end{figure}
+
+\section{Attacchi che passano dal DNS}\label{sec:attacchi-che-passano-dal-dns}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Attacco
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come funziona
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cosa vedi nei log
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Cache poisoning & L'attaccante inonda il \hyperref[sec:gli-attori-2]{resolver} di risposte false sperando di indovinare ID e porta. Dal 2008 (attacco di Kaminsky) basta chiedere sottodomini inesistenti per ritentare senza limiti & Risposte inattese per domini noti. Difese: porta sorgente e ID casuali, maiuscole casuali (0x20), \hyperref[sec:come-funziona-dnssec]{DNSSEC} \\
+Dirottamento \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} & Cambiano le impostazioni DNS di router o PC, oppure i record NS presso il registrar & Un dominio che risolve a IP o server NS inattesi, NS cambiati all'improvviso \\
+Tunneling ed esfiltrazione (MITRE T1071.004, T1048) & I dati vengono codificati nei sottodomini di un dominio dell'attaccante; le risposte arrivano in \hyperref[mod:dns-i-record-e-il-file]{TXT}, NULL o \hyperref[sec:quando-c-e-un-cname]{CNAME} (strumenti come iodine e dnscat2) & Tante query verso un solo dominio, \hyperref[sec:come-si-scrive-un-nome-le]{etichette} lunghe e casuali, molti TXT, sottodomini tutti diversi \\
+DGA (MITRE T1568.002) & Il malware genera migliaia di nomi al giorno; l'operatore ne registra pochi & Raffiche di \hyperref[sec:codici-di-risposta]{NXDOMAIN} su nomi dall'aspetto casuale da un solo host \\
+Fast flux (MITRE T1568.001) & Il dominio risolve a IP che cambiano di continuo, con \hyperref[sec:ttl-e-cache]{TTL} bassissimi & TTL sotto i 300 secondi e molte risposte A diverse nel tempo \\
+\hyperref[sub:udp-e-sicurezza]{Amplificazione} (DDoS) & Domande con mittente falsificato a resolver aperti, con risposte molto più grandi della domanda dirette alla vittima & Picchi di risposte grandi in uscita, ricorsione aperta sui tuoi server \\
+Random subdomain (water torture) & Raffiche di domande per sottodomini casuali e inesistenti della vittima, per saturare i suoi server \hyperref[sec:gli-attori-2]{autoritativi} & Picchi di NXDOMAIN su una sola zona \\
+Subdomain takeover & Un CNAME punta a una risorsa cloud cancellata, e l'attaccante la registra a suo nome & CNAME verso servizi che rispondono NXDOMAIN o ``risorsa non trovata'' \\
+Typosquatting e domini nuovi & Phishing con domini simili, per esempio examp1e.com & Query verso domini registrati da pochi giorni o simili a quelli aziendali \\
+Avvelenamento \hyperref[sec:quando-il-dns-non-basta-hosts]{LLMNR} e NBT-NS (MITRE T1557.001) & Se il DNS non trova un nome, Windows lo chiede alla rete locale; uno strumento come \hyperref[sub:perche-a-un-attaccante-piace-tanto]{Responder} risponde ``sono io'' e raccoglie hash NTLMv2 & Traffico \hyperref[sec:udp-campo-per-campo]{UDP} 5355 e 137, autenticazioni NTLM verso postazioni di lavoro. Soluzione: disattivare LLMNR e NetBIOS \\
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/19-dns-tunneling}
+  \caption{Tunneling DNS: il percorso di una query}
+  \label{fig:tunneling-dns}
+\end{figure}
+
+\section{Le fonti di log}\label{sec:le-fonti-di-log}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\hyperref[sec:gli-attori-2]{Resolver}}: log analitico o di debug di Windows \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} Server, query log di BIND e Unbound, log del resolver cloud (per esempio Route 53 Resolver).
+\item
+  \textbf{Endpoint}: l'evento Sysmon 22 (DNSEvent) registra domanda, risposta e soprattutto \emph{quale processo} l'ha fatta.
+\item
+  \textbf{Rete}: \hyperref[sec:leggere-i-log-dns-log-e]{dns.log} e dhcp.log di Zeek, eventi DNS di Suricata, log di \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} e \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy}.
+\item
+  \textbf{\hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}}: il log di audit di Windows DHCP Server, in \%windir\%\textbackslash System32\textbackslash Dhcp\textbackslash DhcpSrvLog-*.log. Gli ID principali sono 10 (nuovo \hyperref[sec:i-tempi-del-lease-con-un]{lease}), 11 (rinnovo), 12 (rilascio) e 14 (pool esaurito).
+\item
+  \textbf{Perché il DHCP conta}: un alert spesso contiene solo un IP, e gli IP cambiano. Solo il log DHCP ti dice quale \hyperref[sub:l-indirizzo-mac]{MAC} e quale nome host aveva quell'IP in quel momento.
+\end{itemize}
+
+\section{Leggere i log: dns.log e dhcp.log di Zeek}\label{sec:leggere-i-log-dns-log-e}
+
+Zeek osserva il traffico e scrive un file per protocollo. Per \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} e \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} una riga riassume un'intera transazione, già decodificata: sono i log più comodi per allenarsi a ragionare come un analista.
+
+Una riga di dns.log in formato JSON, per la query della \secref{sec:tutto-insieme-una-query-dns-smontata}{sec:tutto-insieme-una-query-dns-smontata}:
+
+\begin{codice}
+{"ts":"2026-12-02T14:03:12.418Z","uid":"CHhAvVGS1DHFjwGM9",
+ "id.orig_h":"192.0.2.105","id.orig_p":54321,"id.resp_h":"192.0.2.53","id.resp_p":53,
+ "proto":"udp","trans_id":6699,"query":"www.example.com","qtype_name":"A",
+ "rcode_name":"NOERROR","AA":false,"RD":true,"RA":true,
+ "answers":["203.0.113.10"],"TTLs":[3600.0],"rejected":false}
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{id.orig\_h} e \texttt{id.orig\_p} sono il client e la sua \hyperref[sub:le-porte]{porta effimera}, \texttt{id.resp\_h} e \texttt{id.resp\_p} il server: è la \hyperref[sub:socket-e-quintupla]{quintupla}, con \texttt{proto}.
+\item
+  \texttt{trans\_id} 6699 è l'ID 0x1a2b dell'intestazione DNS, scritto in decimale.
+\item
+  \texttt{uid} lega questa riga alle altre dello stesso flusso, per esempio in conn.log.
+\item
+  \texttt{rcode\_name}, i flag e \texttt{answers} sono quelli che hai visto byte per byte nel \modref{mod:dns-il-messaggio-byte-per-byte}{mod:dns-il-messaggio-byte-per-byte}.
+\end{itemize}
+
+Una riga di dhcp.log riassume un intero scambio \hyperref[mod:dhcp-lo-scambio-dora-pacchetto-per]{DORA}:
+
+\begin{codice}
+{"ts":"2026-12-02T08:12:01.004Z","client_addr":"192.0.2.105","server_addr":"192.0.2.1",
+ "mac":"00:1a:2b:3c:4d:5e","host_name":"LAPTOP-07","domain":"corp.example",
+ "assigned_addr":"192.0.2.105","lease_time":86400.0,
+ "msg_types":["DISCOVER","OFFER","REQUEST","ACK"],"duration":0.41}
+\end{codice}
+
+È la riga che ti serve per rispondere a ``chi era 192.0.2.105 alle 14:03?'': \hyperref[sub:l-indirizzo-mac]{MAC} 00:1a:2b:3c:4d:5e, nome LAPTOP-07, \hyperref[sec:i-tempi-del-lease-con-un]{lease} di 24 ore iniziato alle 08:12. Un \texttt{server\_addr} diverso da quelli noti è un \hyperref[sec:attacchi-a-dhcp]{server DHCP malevolo}.
+
+\subsection{Qualche ricerca con jq}\phantomsection\label{sub:qualche-ricerca-con-jq}
+
+\begin{codice}
+# Chi genera più NXDOMAIN (possibile DGA)
+jq -r 'select(.rcode_name=="NXDOMAIN") | ."id.orig_h"' dns.log | sort | uniq -c | sort -rn | head
+
+# Query con nomi molto lunghi (possibile tunneling)
+jq -r 'select((.query|length) > 60) | [."id.orig_h", .query] | @tsv' dns.log
+
+# Client che interrogano direttamente server DNS diversi dal resolver interno
+jq -r 'select(."id.resp_h" != "192.0.2.53") | [."id.orig_h", ."id.resp_h"] | @tsv' dns.log | sort -u
+\end{codice}
+
+Con i log nel formato testuale classico di Zeek, \texttt{zeek-cut\ ts\ id.orig\_h\ query\ qtype\_name\ rcode\_name\ \textless{}\ dns.log} estrae le colonne che ti interessano.
+
+\subsection{Le metriche che separano il normale dal sospetto}\phantomsection\label{sub:le-metriche-che-separano-il-normale}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2900}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2400}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metrica
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Di solito
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Sospetto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa può indicare
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\hyperref[sec:codici-di-risposta]{NXDOMAIN} per host & Pochi all'ora & Centinaia in pochi minuti & \hyperref[sec:attacchi-che-passano-dal-dns]{DGA}, malware che cerca il proprio server \\
+Lunghezza delle \hyperref[sec:come-si-scrive-un-nome-le]{etichette} & Parole brevi & Oltre 40--50 caratteri & \hyperref[sec:attacchi-che-passano-dal-dns]{Tunneling} ed esfiltrazione \\
+Casualità del nome (entropia) & Parole riconoscibili & Sequenze di caratteri casuali, base32 o esadecimale & DGA, tunneling \\
+Sottodomini diversi sotto un solo dominio & Pochi & Migliaia & Tunneling, \hyperref[sec:attacchi-che-passano-dal-dns]{water torture} \\
+Tipi di record & Quasi tutti A, \hyperref[mod:dns-i-record-e-il-file]{AAAA}, HTTPS & Molti TXT o NULL da un solo client & Tunneling \\
+Età del dominio & Anni & Pochi giorni & Phishing, server di comando \\
+\hyperref[sec:ttl-e-cache]{TTL} e risposte & Stabili & TTL di pochi secondi e IP sempre diversi & Fast flux \\
+Regolarità nel tempo & Irregolare, legata all'utente & Stessa query a intervalli fissi, anche di notte & \hyperref[sub:che-cosa-guarda-un-soc-3]{Beaconing} di un malware \\
+Server interrogato & Il \hyperref[sec:gli-attori-2]{resolver} interno & Resolver esterni, \hyperref[sec:dns-cifrato]{DoT}, DoH & Scavalcamento dei controlli \\
+\end{longtable}
+
+Le soglie vanno tarate sulla propria rete: un antivirus o una \hyperref[sub:proxy-reverse-proxy-e-cdn]{CDN} possono produrre nomi lunghi e casuali del tutto legittimi. Per questo si parte sempre dal confronto con la normalità (baseline) e si conservano elenchi di eccezioni note.
+
+\section{Difendere e indagare con il DNS}\label{sec:difendere-e-indagare-con-il-dns}
+
+Il \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} non è solo un canale da sorvegliare: è anche uno dei punti di controllo più economici. Ogni connessione verso un dominio comincia con una domanda al \hyperref[sec:gli-attori-2]{resolver}, e chi controlla il resolver può bloccarla prima che parta.
+
+\subsection{Bloccare: sinkhole, RPZ e DNS protettivo}\phantomsection\label{sub:bloccare-sinkhole-rpz-e-dns-protettivo}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Sinkhole}: per un dominio malevolo il resolver risponde con un IP controllato dal SOC, oppure con \hyperref[sec:codici-di-risposta]{NXDOMAIN}. I PC infetti si rivelano da soli, perché provano a collegarsi all'IP del sinkhole. Nel 2017 la diffusione di WannaCry si è fermata quando un ricercatore ha registrato il dominio ``interruttore'' che il malware interrogava.
+\item
+  \textbf{RPZ} (Response Policy Zones): una zona speciale, caricata sul resolver (BIND, Unbound, PowerDNS) e aggiornata da fornitori di threat intelligence, che riscrive le risposte per i domini in elenco. Su Windows DNS Server lo stesso risultato si ottiene con le DNS policy.
+\end{itemize}
+
+\begin{codice}
+; zona RPZ: ogni nome è una regola
+c2-malevolo.example.net     CNAME .                ; risponde NXDOMAIN
+*.c2-malevolo.example.net   CNAME .                ; anche per tutti i sottodomini
+phish.example.org           A     192.0.2.99       ; porta a una pagina di avviso
+sicuro.example.org          CNAME rpz-passthru.    ; eccezione: nessun blocco
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{DNS protettivo}: resolver che filtrano già i domini malevoli noti, come Quad9 (9.9.9.9), Cloudflare 1.1.1.2 e servizi commerciali come Cisco Umbrella. Si possono usare come forwarder del resolver aziendale.
+\item
+  \textbf{Domini registrati di recente}: molti \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} e resolver possono bloccare, o almeno segnalare, i domini che esistono da meno di 30 giorni.
+\item
+  Tutto questo funziona solo se i client non possono scavalcare il resolver: \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} che blocca le porte 53 e 853 verso l'esterno (\secref{sec:firewall-segmentazione-e-controllo-d-accesso}{sec:firewall-segmentazione-e-controllo-d-accesso}) e controllo di \hyperref[sec:dns-cifrato]{DoH} (\modref{sec:perche-interessa-a-un-soc}{mod:dnssec-e-dns-cifrato}).
+\end{itemize}
+
+\subsection{Indagare: passive DNS, WHOIS e RDAP, reputazione}\phantomsection\label{sub:indagare-passive-dns-whois-e-rdap}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Passive DNS}: archivi storici delle risoluzioni, raccolti da sensori vicini a molti resolver. Rispondono a domande come ``a quali IP ha puntato questo dominio negli ultimi mesi?'' e ``quali altri domini puntano a questo IP?''. Fonti: DomainTools (Farsight DNSDB), VirusTotal, SecurityTrails, CIRCL per i CSIRT.
+\item
+  \textbf{WHOIS e RDAP}: chi ha registrato il dominio, presso quale registrar, quando è stato creato e quando scade, quali nameserver usa. I dati personali sono quasi sempre oscurati per il GDPR, ma la data di creazione resta l'indizio più utile. RDAP è il successore di WHOIS, con risposte in JSON: per i domini generici ICANN non richiede più WHOIS da gennaio 2025. Per esempio \texttt{whois\ example.com} oppure una richiesta a \texttt{https://rdap.org/domain/example.com}.
+\item
+  \textbf{Reputazione}: VirusTotal, URLhaus e ThreatFox di abuse.ch, AlienVault OTX, Cisco Talos.
+\item
+  \textbf{\hyperref[sec:certificate-transparency]{Certificate Transparency}}: i \hyperref[mod:certificati-certification-authority-e-tls]{certificati} emessi per un dominio rivelano sottodomini, date e altri domini nello stesso certificato.
+\end{itemize}
+
+Un esempio di \emph{pivoting}, cioè di indagine che salta da un indizio all'altro: dal dominio di comando trovato in un alert, il passive DNS dà l'IP; sullo stesso IP compaiono altri tre domini; i log CT mostrano certificati emessi lo stesso giorno, e WHOIS date di creazione vicine. Ora hai un gruppo di domini da bloccare tutti insieme e da cercare nei log del passato.
+
+Una regola di prudenza: non interrogare né visitare dalla rete aziendale i domini dell'attaccante. Le sue query arrivano ai suoi server \hyperref[sec:gli-attori-2]{autoritativi} e lo avvisano che lo stai studiando. Meglio le fonti passive o una sandbox isolata.
+
+\section{Tre casi da SOC}\label{sec:tre-casi-da-soc}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Un \hyperref[sec:attacchi-che-passano-dal-dns]{DGA}.}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    L'alert: 192.0.2.105 genera 1.200 \hyperref[sec:codici-di-risposta]{NXDOMAIN} in 10 minuti, su nomi come \texttt{qkxvbtrpaw.info}.
+  \item
+    Triage: dal log \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} ricavi \hyperref[sub:l-indirizzo-mac]{MAC} e nome host di quell'IP in quell'orario. Dall'\hyperref[sec:le-fonti-di-log]{evento Sysmon 22} ricavi il processo, per esempio un eseguibile in \%AppData\%.
+  \item
+    Cerca i nomi che invece hanno risolto (NOERROR): sono il server di comando attivo.
+  \item
+    Risposta: blocchi il dominio e l'IP, isoli l'host, fai escalation.
+  \end{itemize}
+\item
+  \textbf{Un \hyperref[sec:attacchi-che-passano-dal-dns]{tunneling}.}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Un server interroga ogni secondo nomi come \texttt{mzxw6ytboi2gk3tfnzsxe5dz.tunnel.example.net} di tipo \hyperref[mod:dns-i-record-e-il-file]{TXT}, con \hyperref[sec:come-si-scrive-un-nome-le]{etichette} di 50 caratteri e sempre lo stesso dominio, mai visto prima.
+  \item
+    Misuri volume e lunghezza media delle query per quel dominio e verifichi da quanto tempo esiste.
+  \item
+    Risposta: blocchi il dominio sul \hyperref[sec:gli-attori-2]{resolver} (\hyperref[sub:bloccare-sinkhole-rpz-e-dns-protettivo]{sinkhole}), isoli il server, stimi quali dati sono usciti e controlli se altri host interrogano lo stesso dominio.
+  \end{itemize}
+\item
+  \textbf{Un server DHCP malevolo.}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    In un ufficio gli utenti vedono errori di \hyperref[mod:certificati-certification-authority-e-tls]{certificato}. \texttt{ipconfig\ /all} mostra ``Server DHCP 192.0.2.250'' e \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} 192.0.2.250, invece di 192.0.2.1 e 192.0.2.53.
+  \item
+    In Wireshark vedi due OFFER per ogni DISCOVER.
+  \item
+    Trovi la porta dello \hyperref[sub:come-impara-uno-switch]{switch} dalla tabella dei MAC o dall'\hyperref[sec:il-relay-agent-dhcp-oltre-la]{opzione 82}, la spegni e attivi lo snooping.
+  \item
+    Poi controlli quali host hanno preso un \hyperref[sec:i-tempi-del-lease-con-un]{lease} dal server falso: le loro credenziali potrebbero essere compromesse.
+  \end{itemize}
+\end{enumerate}

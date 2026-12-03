@@ -1,0 +1,36 @@
+\section{Certificate Transparency}\label{sec:certificate-transparency}
+
+Certificate Transparency (CT) rende pubblico ogni certificato emesso dalle CA pubbliche. Chiunque può controllare se qualcuno ha ottenuto un certificato per il proprio dominio a sua insaputa.
+
+\subsection{Come funziona}\phantomsection\label{sub:come-funziona}
+
+\begin{itemize}
+\tightlist
+\item
+  È nata dopo il caso DigiNotar del 2011 (sezione sugli incidenti), proposta da Google. Le specifiche sono RFC 6962 e, nella versione 2, RFC 9162.
+\item
+  I \textbf{log} sono registri pubblici in cui si può solo aggiungere. Sono organizzati come alberi di Merkle, quindi chiunque può verificare che un certificato sia incluso e che il log non sia stato riscritto. Li gestiscono Google, Cloudflare, DigiCert, Sectigo, Let's Encrypt e altri.
+\item
+  Prima di emettere, la CA invia al log un \textbf{precertificato} e riceve una promessa firmata di inclusione, l'\textbf{SCT}. Gli SCT vengono inseriti nel certificato finale.
+\item
+  Chrome pretende gli SCT per tutti i certificati pubblici emessi dal 2018, e Safari fa lo stesso: un certificato non registrato non viene accettato.
+\item
+  I \textbf{monitor} leggono i log e permettono di cercarvi dentro: crt.sh, Censys, i servizi di monitoraggio di Cloudflare e di altri fornitori.
+\end{itemize}
+
+\subsection{A che cosa serve a un SOC}\phantomsection\label{sub:a-che-cosa-serve-a-un}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Certificati non autorizzati}: un certificato per un dominio aziendale emesso da una CA che l'azienda non usa può indicare un \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} compromesso o un reparto che fa da sé (shadow IT).
+\item
+  \textbf{Phishing}: i nuovi certificati per nomi simili a quelli aziendali (example-login.com, examp1e.com) compaiono nei log in tempo reale. Strumenti come certstream permettono di intercettarli appena nascono.
+\item
+  \textbf{Ricognizione}: i log rivelano anche i sottodomini interni finiti in certificati pubblici (dev.example.com, vpn.example.com). Lo sanno anche gli attaccanti: i nomi sensibili vanno coperti con un certificato jolly o con una CA interna.
+\end{enumerate}
+
+Per provare: su https://crt.sh cerca \texttt{\%.example.com} e vedrai tutti i certificati emessi per i sottodomini di example.com.
+
+CT non impedisce l'emissione di un certificato sbagliato: la rende visibile subito dopo, e quindi rilevabile e revocabile.

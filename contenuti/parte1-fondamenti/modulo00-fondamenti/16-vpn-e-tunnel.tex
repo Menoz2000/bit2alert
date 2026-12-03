@@ -1,0 +1,83 @@
+\section{VPN e tunnel}\label{sec:vpn-e-tunnel}
+
+Una VPN mette i pacchetti di una rete dentro altri pacchetti, cifrati e autenticati, che attraversano Internet. Due sedi, oppure un portatile e la rete aziendale, comunicano così come se fossero collegati direttamente.
+
+\subsection{Il tunnel: un incapsulamento in più}\phantomsection\label{sub:il-tunnel-un-incapsulamento-in-piu}
+
+\begin{itemize}
+\tightlist
+\item
+  È l'\hyperref[sec:incapsulamento-e-decapsulamento]{incapsulamento} della \secref{sec:incapsulamento-e-decapsulamento}{sec:incapsulamento-e-decapsulamento} ripetuto un'altra volta. Il pacchetto originale, con gli indirizzi interni (10.8.0.5 → 192.168.1.20), diventa il contenuto cifrato di un nuovo pacchetto con gli indirizzi pubblici delle due estremità (198.51.100.7 → 203.0.113.1).
+\item
+  Chi osserva il traffico su Internet vede solo le due estremità del tunnel e la quantità di dati, non che cosa c'è dentro.
+\item
+  Le intestazioni in più riducono lo spazio utile: la \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} dentro il tunnel scende a 1420 byte con \hyperref[sub:i-protocolli]{WireGuard} e intorno ai 1400 con IPsec (\hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU e overhead}). Per evitare la \hyperref[sub:la-frammentazione]{frammentazione} i \hyperref[sec:gateway-e-routing]{gateway} VPN applicano il \hyperref[sub:il-trasferimento-dei-dati]{MSS clamping}.
+\item
+  Esistono anche tunnel che non cifrano: GRE, IP-in-IP, VXLAN nei data center. Servono a trasportare, non a proteggere.
+\end{itemize}
+
+\subsection{Da sede a sede, o dal portatile all'azienda}\phantomsection\label{sub:da-sede-a-sede-o-dal}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Site-to-site}: due router o \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} collegano stabilmente due reti, per esempio la sede e uno stabilimento. Gli host non si accorgono di nulla: per loro la rete remota è solo una rotta che passa dal tunnel.
+\item
+  \textbf{Accesso remoto}: un client sul portatile crea un'interfaccia virtuale (tun0, wg0), riceve un IP interno, i server \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} aziendali e alcune rotte. Il server VPN fa per gli utenti remoti quello che il \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} fa in ufficio.
+\item
+  \textbf{Full tunnel}: tutto il traffico entra nel tunnel, perché la \hyperref[sub:la-tabella-di-routing]{rotta di default} punta all'interfaccia della VPN. \textbf{Split tunnel}: nel tunnel passano solo le reti aziendali, il resto esce direttamente.
+\item
+  Che cosa entra nel tunnel lo decide la \hyperref[sub:la-tabella-di-routing]{tabella di routing}, con la regola del \hyperref[sub:la-regola-del-prefisso-piu-lungo]{prefisso più lungo}. È esattamente ciò che sfrutta \hyperref[sec:attacchi-a-dhcp]{TunnelVision}: un server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} malevolo installa con l'\hyperref[sec:le-opzioni-da-conoscere]{opzione 121} rotte più specifiche di quelle della VPN, e il traffico esce fuori dal tunnel (\modref{sec:attacchi-a-dhcp}{mod:sicurezza-di-dhcp-e-dns-attacchi}).
+\end{itemize}
+
+\subsection{I protocolli}\phantomsection\label{sub:i-protocolli}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1961}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2255}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3235}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2549}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Protocollo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come viaggia
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Caratteristiche
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove si usa
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+IPsec & Negoziazione IKEv2 su \hyperref[sec:udp-campo-per-campo]{UDP} 500; dati in ESP (protocollo IP 50), oppure in UDP 4500 quando c'è un \hyperref[sec:nat-e-pat]{NAT} di mezzo & Lavora a livello 3. In \emph{tunnel mode} cifra l'intero pacchetto originale, in \emph{transport mode} solo il contenuto & Lo standard dei collegamenti site-to-site; anche accesso remoto, con client integrati in Windows, macOS e iOS \\
+WireGuard & UDP, di solito sulla porta 51820 & Poche migliaia di righe di codice, algoritmi moderni e fissi (Curve25519, ChaCha20-Poly1305), chiavi pubbliche scambiate come in SSH. Nel kernel Linux dalla versione 5.6 (2020) & Accesso remoto, collegamenti tra server, servizi come Tailscale \\
+VPN su \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} (SSL VPN) & TLS su \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} o UDP 443; OpenVPN di default sulla 1194 & Passa quasi ogni firewall perché sembra traffico web. L'autenticazione spesso è legata all'Active Directory e all'MFA & Prodotti come Fortinet, Palo Alto GlobalProtect, Cisco Secure Client, Ivanti, oltre a OpenVPN \\
+\end{longtable}
+
+I concentratori di VPN su TLS sono esposti su Internet per definizione, e negli ultimi anni le loro vulnerabilità (Fortinet, Ivanti, Pulse Secure, Citrix) sono state tra le porte d'ingresso più sfruttate dai gruppi ransomware. Vanno aggiornati appena esce una patch.
+
+\subsection{Il DNS dentro la VPN}\phantomsection\label{sub:il-dns-dentro-la-vpn}
+
+\begin{itemize}
+\tightlist
+\item
+  Alla connessione la VPN imposta i server DNS interni e il suffisso aziendale, come fanno le opzioni 6 e 15 del \hyperref[sec:le-opzioni-da-conoscere]{DHCP}.
+\item
+  Con lo \textbf{split DNS} solo i domini aziendali, per esempio corp.example, vengono chiesti ai server interni attraverso il tunnel; tutto il resto al \hyperref[sec:gli-attori-2]{resolver} locale. Su Windows lo gestisce la Name Resolution Policy Table (NRPT).
+\item
+  \textbf{DNS leak}: domande che dovrebbero passare dal tunnel escono invece dalla rete locale, rivelando i siti visitati al resolver dell'hotel o del bar. Lo stesso succede con \hyperref[sec:ipv6-in-breve]{IPv6} se la VPN protegge solo \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}.
+\end{itemize}
+
+\subsection{Che cosa guarda un SOC}\phantomsection\label{sub:che-cosa-guarda-un-soc-2}
+
+\begin{itemize}
+\tightlist
+\item
+  I \textbf{log della VPN} dicono chi si è collegato, da quale IP pubblico, a che ora e con quale IP interno. Per gli utenti remoti sono l'anello che lega un IP interno a una persona, come il log DHCP in ufficio (\secref{sub:che-cosa-significa-per-un-soc}{sec:nat-e-pat}).
+\item
+  \textbf{Accessi sospetti}: paesi insoliti, \emph{impossible travel} (due paesi lontani a un'ora di distanza), raffiche di login falliti su molti utenti (password spraying), orari anomali, sessioni contemporanee dello stesso account. L'accesso con credenziali rubate a un servizio remoto è la tecnica MITRE T1133.
+\item
+  \textbf{Tunnel non autorizzati}: client WireGuard o OpenVPN verso server esterni, VPN commerciali, tunnel SSH (\texttt{ssh\ -D}, \texttt{ssh\ -R}), servizi come ngrok. Possono servire a esfiltrare dati o a dare a un attaccante un accesso stabile (MITRE T1572, Protocol Tunneling).
+\end{itemize}

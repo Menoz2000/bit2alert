@@ -1,0 +1,112 @@
+\section{Livello fisico e collegamento: Ethernet, MAC, switch e VLAN}\label{sec:livello-fisico-e-collegamento-ethernet-mac}
+
+Il livello 2 consegna i frame tra dispositivi della stessa rete locale usando gli indirizzi \hyperref[sub:l-indirizzo-mac]{MAC}. Lo \hyperref[sub:come-impara-uno-switch]{switch} impara da solo dove si trova ogni MAC e inoltra i frame solo dove servono.
+
+\subsection{Il livello fisico in breve}\phantomsection\label{sub:il-livello-fisico-in-breve}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Rame}: 1000BASE-T usa quattro coppie di un cavo di categoria 5e o superiore, fino a 100 metri. \textbf{Fibra}: distanze maggiori e immunità ai disturbi. \textbf{Wi-Fi 802.11}: radio.
+\item
+  Con gli switch ogni collegamento è \textbf{full duplex}: si trasmette e si riceve insieme, e le collisioni non esistono più. Gli hub, che le avevano, sono scomparsi.
+\item
+  Il Wi-Fi usa frame 802.11 diversi, con fino a quattro indirizzi. L'access point li converte in Ethernet verso la rete cablata, quindi per IP, \hyperref[sec:arp-e-neighbor-discovery]{ARP} e \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} non cambia nulla.
+\end{itemize}
+
+\subsection{L'indirizzo MAC}\phantomsection\label{sub:l-indirizzo-mac}
+
+\begin{itemize}
+\tightlist
+\item
+  48 bit, cioè 6 byte scritti in esadecimale: 00:1a:2b:3c:4d:5e (su Windows 00-1A-2B-3C-4D-5E, sugli apparati Cisco 001a.2b3c.4d5e).
+\item
+  I primi 3 byte sono l'\textbf{OUI}, il codice del produttore assegnato da IEEE. Per esempio 08:00:27 è VirtualBox e 00:50:56 è VMware: utile per riconoscere macchine virtuali nei log.
+\item
+  Nel primo byte, il bit meno significativo (\textbf{I/G}) vale 1 per gli indirizzi di gruppo (multicast e broadcast); il bit successivo (\textbf{U/L}) vale 1 per gli indirizzi assegnati localmente.
+\item
+  \textbf{Broadcast}: ff:ff:ff:ff:ff:ff.~\textbf{Multicast}: 01:00:5e:\ldots{} per \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}, 33:33:\ldots{} per \hyperref[sec:ipv6-in-breve]{IPv6}.
+\item
+  \textbf{MAC casuali}: smartphone, Windows e macOS usano un MAC diverso per ogni rete Wi-Fi, per privacy. Si riconoscono dal secondo carattere esadecimale: 2, 6, A o E (bit U/L a 1). Per un SOC significa che nei log DHCP lo stesso telefono può comparire con MAC diversi.
+\item
+  Il MAC si cambia via software in un attimo (MAC spoofing): non è mai un'identità affidabile.
+\end{itemize}
+
+\subsection{Il frame Ethernet II}\phantomsection\label{sub:il-frame-ethernet-ii}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.6400}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Byte
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenuto
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Preambolo e SFD & 7 + 1 & Bit alternati per sincronizzare il ricevitore; Wireshark non li mostra \\
+MAC destinazione & 6 & Viene per primo: lo switch può iniziare subito a decidere dove inoltrare \\
+MAC sorgente & 6 & Chi trasmette \\
+EtherType & 2 & 0x0800 IPv4, 0x0806 ARP, 0x86DD IPv6, 0x8100 tag \hyperref[sub:vlan-e-802-1q]{VLAN}, 0x888E \hyperref[sub:chi-entra-nella-rete-802-1x]{802.1X}. Un valore fino a 1500 indica invece una lunghezza (vecchio formato 802.3) \\
+Payload & da 46 a 1500 & Il pacchetto del livello superiore, con eventuale riempimento \\
+FCS & 4 & CRC-32 calcolato su tutto il frame \\
+\end{longtable}
+
+\subsection{Come impara uno switch}\phantomsection\label{sub:come-impara-uno-switch}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  All'accensione la tabella dei MAC (detta anche CAM) è vuota.
+\item
+  \textbf{Apprendimento}: per ogni frame ricevuto, lo switch registra ``MAC sorgente → porta di ingresso''.
+\item
+  \textbf{Inoltro}: se conosce la porta del MAC di destinazione, invia il frame solo lì.
+\item
+  \textbf{Flooding}: se non la conosce, o se la destinazione è broadcast, invia il frame su tutte le porte tranne quella da cui è arrivato.
+\item
+  \textbf{Invecchiamento}: una voce non più usata scade, di solito dopo 300 secondi.
+\end{enumerate}
+
+Esempio: il PC A (porta 1) scrive al PC B (porta 2) con la tabella vuota. Lo switch impara ``A → 1'' e manda il frame su tutte le porte. B risponde: lo switch impara ``B → 2'' e consegna la risposta solo sulla porta 1. Da qui in poi A e B si parlano senza flooding.
+
+Due attacchi sfruttano questo meccanismo. Il \textbf{MAC flooding} (per esempio con macof) riempie la tabella di MAC falsi, e lo switch inizia a inviare tutto su tutte le porte come un hub. Il \textbf{port stealing} (per esempio con bettercap) invia frame con il MAC della vittima per far credere allo switch che si trovi sulla porta dell'attaccante. La difesa è la port security: un numero massimo di MAC per porta.
+
+\subsection{Domini di collisione e di broadcast}\phantomsection\label{sub:domini-di-collisione-e-di-broadcast}
+
+\begin{itemize}
+\tightlist
+\item
+  Con switch full duplex ogni porta è un dominio di collisione a sé, e quindi le collisioni spariscono.
+\item
+  Il \textbf{dominio di broadcast} è l'insieme dei dispositivi raggiunti da un broadcast di livello 2: tutte le porte di uno switch (nella stessa VLAN) e degli switch collegati. Solo un router o una VLAN diversa lo interrompono.
+\item
+  Un dominio di broadcast grande significa più rumore ARP e DHCP e più superficie d'attacco: \hyperref[sub:perche-arp-e-fragile-l-arp]{ARP spoofing} e server DHCP falsi funzionano solo al suo interno. Per questo si segmenta la rete.
+\end{itemize}
+
+\subsection{VLAN e 802.1Q}\phantomsection\label{sub:vlan-e-802-1q}
+
+\begin{itemize}
+\tightlist
+\item
+  Una \textbf{VLAN} divide uno switch fisico in più switch logici. Ogni VLAN è un \hyperref[sub:domini-di-collisione-e-di-broadcast]{dominio di broadcast} separato, con la sua \hyperref[sec:subnetting-passo-per-passo]{subnet}; per passare da una VLAN all'altra serve un router o uno switch di livello 3.
+\item
+  Il \textbf{tag 802.1Q} è di 4 byte e si inserisce dopo il MAC sorgente: TPID 0x8100 (2 byte), priorità PCP (3 bit), DEI (1 bit), \textbf{VID} (12 bit, VLAN da 1 a 4094). Il frame può arrivare a 1522 byte.
+\item
+  Una \textbf{porta access} (untagged) appartiene a una sola VLAN e l'host collegato non vede tag. Una \textbf{porta trunk} (tagged) trasporta più VLAN distinguendole con il tag; la \emph{native VLAN} viaggia senza tag.
+\item
+  Nel simulatore Marionnet, con vde\_switch: \texttt{port/setvlan\ \textless{}porta\textgreater{}\ \textless{}vlan\textgreater{}} rende una porta untagged, \texttt{vlan/addport\ \textless{}vlan\textgreater{}\ \textless{}porta\textgreater{}} la aggiunge come tagged. Una porta ha al massimo una VLAN untagged, ma può averne molte tagged.
+\item
+  Su Linux una sottointerfaccia VLAN si crea con \texttt{ip\ link\ add\ link\ eth0\ name\ eth0.20\ type\ vlan\ id\ 20}.
+\item
+  \textbf{VLAN hopping}: un attaccante finge di essere uno switch per ottenere un trunk (DTP), oppure usa un doppio tag sfruttando la native VLAN. Si previene disattivando la negoziazione automatica dei trunk e usando come native una VLAN vuota.
+\end{itemize}
+
+Comandi utili: \texttt{ip\ link} mostra i MAC delle interfacce, \texttt{bridge\ fdb\ show} la tabella MAC di un bridge Linux, \texttt{show\ mac\ address-table} quella di uno switch Cisco.

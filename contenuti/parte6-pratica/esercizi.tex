@@ -1,0 +1,327 @@
+\chapter*{Esercizi con soluzioni}\phantomsection\label{cap:esercizi-con-soluzioni}
+\addcontentsline{toc}{chapter}{Esercizi con soluzioni}
+
+Prova a rispondere prima di leggere la soluzione: sono domande simili a quelle che possono arrivare in un colloquio tecnico.
+
+\section*{Esercizi sui fondamenti di rete (Modulo 0)}\phantomsection\label{sub:esercizi-sui-fondamenti-di-rete-modulo}
+\addcontentsline{toc}{section}{Esercizi sui fondamenti di rete (Modulo 0)}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Un host ha indirizzo 10.0.5.77/22. Qual è la rete, qual è il broadcast, quanti host contiene?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: /22 è 255.255.252.0, numero magico 4 sul terzo ottetto, e 5 cade nel blocco 4--7. Rete 10.0.4.0, broadcast 10.0.7.255, 2¹⁰ − 2 = 1022 host.
+  \end{itemize}
+\item
+  Il PC 192.0.2.105/24 vuole raggiungere 8.8.8.8. Per quale IP fa \hyperref[sec:arp-e-neighbor-discovery]{ARP}, e quale \hyperref[sub:l-indirizzo-mac]{MAC} di destinazione scrive nel frame?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: 8.8.8.8 non è locale, quindi fa ARP per il \hyperref[sec:gateway-e-routing]{gateway} 192.0.2.1 e usa il MAC del gateway. L'IP di destinazione resta 8.8.8.8.
+  \end{itemize}
+\item
+  Un pacchetto parte da un server Linux e ti arriva con \hyperref[sec:ttl-e-cache]{TTL} 57. Quanti router ha attraversato?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il TTL iniziale di Linux è 64, quindi 7 router.
+  \end{itemize}
+\item
+  Perché \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} usa \hyperref[sec:udp-campo-per-campo]{UDP} e non \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il client non ha ancora un IP e non sa chi sia il server, quindi deve usare il broadcast. TCP non supporta il broadcast e non può aprire una connessione senza conoscere l'altro estremo.
+  \end{itemize}
+\item
+  \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} 1500, \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}, TCP con l'opzione Timestamps (12 byte con il riempimento). Quanti byte di dati porta al massimo un segmento?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: 1500 − 20 (IP) − 20 (TCP) − 12 (opzione) = 1448 byte.
+  \end{itemize}
+\item
+  Su un server web \texttt{ss} mostra centinaia di connessioni in CLOSE\_WAIT. Di chi è il problema?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: dell'applicazione locale. I client hanno chiuso (FIN ricevuto), ma il programma non chiama \texttt{close()} sui suoi \hyperref[sub:socket-e-quintupla]{socket}: è una perdita di risorse, non un attacco.
+  \end{itemize}
+\item
+  Arriva una segnalazione: ``attacco da 198.51.100.7 alle 14:03'', che è l'IP pubblico del \hyperref[sec:nat-e-pat]{NAT} aziendale dietro cui ci sono 300 PC. Che cosa ti manca per trovare il PC?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: la porta sorgente, i log del NAT con orari affidabili e poi i log DHCP. Senza la porta non puoi distinguere i 300 PC che uscivano dallo stesso IP in quel momento.
+  \end{itemize}
+\item
+  Nella cache ARP di un PC lo stesso MAC compare sia per 192.0.2.1 (il gateway) sia per 192.0.2.66. Che cosa sospetti, e come verifichi?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: un possibile \hyperref[sub:perche-arp-e-fragile-l-arp]{ARP spoofing} da parte di 192.0.2.66. Verifichi il MAC reale del gateway (dallo \hyperref[sub:come-impara-uno-switch]{switch} o dalla console del router), cerchi ARP reply non richieste in una cattura e controlli la porta dello switch a cui è collegato quel MAC. Un router con più IP sulla stessa interfaccia è l'unica spiegazione innocente.
+  \end{itemize}
+\end{enumerate}
+
+\section*{Esercizi su DHCP e DNS}\phantomsection\label{sub:esercizi-su-dhcp-e-dns}
+\addcontentsline{toc}{section}{Esercizi su DHCP e DNS}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{8}
+\tightlist
+\item
+  Un PC ha indirizzo 169.254.37.12. Che cosa è successo e dove guardi?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: nessun server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} ha risposto e Windows si è dato un indirizzo \hyperref[sec:apipa-quando-nessun-server-risponde]{APIPA}. Controlli cavo o Wi-Fi, \hyperref[sub:vlan-e-802-1q]{VLAN} della porta, \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay} sul router (\texttt{ip\ helper-address}), stato del server e pool esaurito (ID 14 nel log di audit DHCP).
+  \end{itemize}
+\item
+  Perché il \hyperref[sec:dhcprequest-il-client-accetta-un-offerta]{DHCPREQUEST} viaggia in broadcast anche se il client conosce già il server?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: per avvisare tutti i server di quale offerta è stata scelta, così gli altri liberano la propria. In più il client non ha ancora un IP confermato e usa 0.0.0.0.
+  \end{itemize}
+\item
+  Il \hyperref[sec:i-tempi-del-lease-con-un]{lease} dura 8 giorni. Quando prova a rinnovarlo il client, e con chi? E se il server è spento?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: a \hyperref[sec:i-tempi-del-lease-con-un]{T1} (4 giorni) chiede in unicast al suo server; a T2 (7 giorni) chiede in broadcast a qualunque server; a 8 giorni smette di usare l'indirizzo e riparte dal DISCOVER.
+  \end{itemize}
+\item
+  Il server DHCP è in 192.0.2.0/24, i client in 198.51.100.0/24. Cosa serve, e come capisce il server quale scope usare?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: un relay agent sull'interfaccia del router verso i client. Il relay scrive il proprio IP in \hyperref[sec:l-intestazione]{giaddr}, e il server sceglie lo scope che contiene quell'indirizzo.
+  \end{itemize}
+\item
+  Decodifica i flag 0x8580 di una risposta \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: in binario \texttt{1\ 0000\ 1\ 0\ 1\ 1\ 0\ 0\ 0\ 0000}, cioè QR = 1, Opcode = 0, AA = 1, TC = 0, RD = 1, RA = 1, \hyperref[sec:codici-di-risposta]{RCODE} = 0. È una risposta autoritativa senza errori, a una domanda che chiedeva la ricorsione.
+  \end{itemize}
+\item
+  Scrivi in esadecimale la QNAME di mail.example.com.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: \texttt{04\ 6d\ 61\ 69\ 6c\ 07\ 65\ 78\ 61\ 6d\ 70\ 6c\ 65\ 03\ 63\ 6f\ 6d\ 00}, cioè 18 byte.
+  \end{itemize}
+\item
+  Nel \hyperref[sec:un-file-di-zona-d-esempio]{file di zona} c'è \texttt{@\ IN\ MX\ 10\ mail.example.com}, senza punto finale. Che cosa succede?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il nome viene completato con l'origine e diventa \texttt{mail.example.com.example.com.}, un nome che non esiste. La posta in arrivo smette di funzionare.
+  \end{itemize}
+\item
+  Hai cambiato l'IP di www, il cui \hyperref[sec:ttl-e-cache]{TTL} era 86400. Per un giorno alcuni utenti vedono ancora il vecchio indirizzo. Perché, e come si evita?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: i \hyperref[sec:gli-attori-2]{resolver} hanno il vecchio record in cache fino a 24 ore. Si abbassa il TTL (per esempio a 300) almeno un vecchio TTL prima del cambio, e lo si rialza dopo.
+  \end{itemize}
+\item
+  \texttt{dig\ example.com\ AAAA} restituisce status NOERROR ma ANSWER: 0. Che cosa significa?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: è un NODATA. Il nome esiste, ma non ha record \hyperref[mod:dns-i-record-e-il-file]{AAAA}; la sezione Authority contiene il SOA, che dice per quanto memorizzare la risposta negativa.
+  \end{itemize}
+\item
+  Da un server partono 40.000 query al giorno verso sottodomini sempre diversi di un unico dominio sconosciuto, con \hyperref[sec:come-si-scrive-un-nome-le]{etichette} di 50 caratteri e tipo TXT. Ipotesi e prossimi passi?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: probabile \hyperref[sec:attacchi-che-passano-dal-dns]{tunneling} o esfiltrazione via DNS (MITRE T1071.004). Identifichi il processo (\hyperref[sec:le-fonti-di-log]{Sysmon 22}), controlli l'età del dominio, blocchi il dominio sul resolver, isoli il server, stimi i dati usciti e cerchi altri host che interrogano lo stesso dominio.
+  \end{itemize}
+\item
+  Un utente vede errori di \hyperref[mod:certificati-certification-authority-e-tls]{certificato} su tutti i siti, e \texttt{ipconfig\ /all} mostra ``Server DHCP 192.0.2.250'' invece di 192.0.2.1. Cosa sospetti?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: un server DHCP malevolo che si è indicato come \hyperref[sec:gateway-e-routing]{gateway} o DNS per fare man-in-the-middle. Cerchi in rete i doppi OFFER, trovi la porta dello \hyperref[sub:come-impara-uno-switch]{switch}, la isoli e attivi il \hyperref[sec:attacchi-a-dhcp]{DHCP snooping}.
+  \end{itemize}
+\item
+  Perché il \hyperref[sec:attacchi-che-passano-dal-dns]{cache poisoning} è molto più difficile dopo il 2008?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: i resolver scelgono a caso anche la porta sorgente. L'attaccante deve indovinare l'ID di 16 bit e insieme circa 16 bit di porta, cioè miliardi di combinazioni invece di 65.536. A questo si aggiungono le maiuscole casuali (0x20) e, dove c'è, \hyperref[sec:come-funziona-dnssec]{DNSSEC}.
+  \end{itemize}
+\end{enumerate}
+
+\section*{Esercizi su certificati e Certification Authority}\phantomsection\label{sub:esercizi-su-certificati-e-certification-authority}
+\addcontentsline{toc}{section}{Esercizi su certificati e Certification Authority}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{20}
+\tightlist
+\item
+  Un sito dà errore di \hyperref[mod:certificati-certification-authority-e-tls]{certificato} con curl e sulle app Android, ma si apre senza problemi in Chrome sul PC. Causa probabile, e come la verifichi?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il server non invia il certificato intermedio, e Chrome lo recupera da solo dalla cache o dall'AIA. Con \texttt{openssl\ s\_client\ -showcerts} vedi solo la foglia. Si risolve configurando sul server la catena completa.
+  \end{itemize}
+\item
+  Il certificato ha CN=example.com e nel \hyperref[sub:le-estensioni-che-contano]{SAN} solo DNS:www.example.com. Che cosa succede aprendo https://example.com?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: errore di nome (ERR\_CERT\_COMMON\_NAME\_INVALID). Conta solo il SAN, il CN è ignorato.
+  \end{itemize}
+\item
+  \texttt{*.example.com} vale per a.b.example.com? E per example.com?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: no in entrambi i casi. Il jolly copre un solo livello e non copre il dominio stesso.
+  \end{itemize}
+\item
+  Perché la root non firma direttamente i certificati dei siti?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: la sua chiave resta offline in un HSM e si usa il meno possibile. Se un'intermedia viene compromessa la si revoca, mentre sostituire una root richiede anni.
+  \end{itemize}
+\item
+  Oggi viene rubata la chiave privata del certificato di un server \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS 1.3}. L'attaccante può decifrare il traffico registrato ieri? Può impersonare il server?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: non può decifrare il passato, grazie alla \hyperref[sub:che-cosa-cambia-per-un-soc]{forward secrecy} di ECDHE. Può impersonare il server finché il certificato non viene revocato o scade: va revocato subito, e un certificato breve limita il danno.
+  \end{itemize}
+\item
+  Quanto può durare al massimo un certificato pubblico emesso il 1° dicembre 2026? E uno emesso ad aprile 2027?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: 200 giorni il primo, 100 giorni il secondo (ballot SC-081v3).
+  \end{itemize}
+\item
+  Su un PC aziendale il certificato di www.banca.it risulta emesso da ``Contoso Inspection CA'' e non da una CA pubblica. È un attacco?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: probabilmente è l'\hyperref[sub:l-ispezione-tls]{ispezione TLS} aziendale. Verifichi che quella root sia distribuita dalla Group Policy e usata dal \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy}. Se non lo è, è una root installata da altri: va trattata come un incidente (MITRE T1553.004).
+  \end{itemize}
+\item
+  Che cosa dimostra una \hyperref[sub:la-csr]{CSR}, e che cosa no?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: dimostra che il richiedente possiede la chiave privata corrispondente alla chiave pubblica. Non dimostra nulla sul nome: è compito della CA verificarlo.
+  \end{itemize}
+\end{enumerate}
+
+\section*{Esercizi su firewall, VPN, HTTP, posta e risoluzione locale}\phantomsection\label{sub:esercizi-su-firewall-vpn-http-posta}
+\addcontentsline{toc}{section}{Esercizi su firewall, VPN, HTTP, posta e risoluzione locale}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{28}
+\tightlist
+\item
+  Su un \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} stateful c'è solo la regola ``la LAN può aprire connessioni verso Internet'', più la negazione implicita. Come fanno le risposte dei siti a rientrare?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il firewall registra ogni connessione nella tabella di \hyperref[sub:che-cosa-guarda-un-firewall]{conntrack}. Le risposte appartengono a una connessione già nota (ESTABLISHED) e sono ammesse da una regola generica sullo stato, senza aprire le \hyperref[sub:le-porte]{porte effimere}.
+  \end{itemize}
+\item
+  Una porta protetta da una regola DROP e una protetta da una regola REJECT: che cosa vede \texttt{nmap\ -sS}?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: con DROP nessuna risposta, quindi ``filtered''. Con REJECT arriva un RST o un \hyperref[sec:icmp-ping-e-traceroute]{ICMP}, quindi ``closed''.
+  \end{itemize}
+\item
+  Hai configurato il \hyperref[sub:destination-nat-e-port-forwarding]{DNAT} dalla porta 2222 dell'IP pubblico alla 22 di un server interno, ma la connessione non passa. La policy di FORWARD è DROP. Che cosa manca?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: una regola nella catena FORWARD della tabella filter che lasci passare le connessioni verso il server interno sulla porta 22. Il DNAT, in PREROUTING, cambia solo la destinazione: il filtro viene dopo.
+  \end{itemize}
+\item
+  Un portatile è collegato in \hyperref[sec:vpn-e-tunnel]{VPN}, ma un server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} malevolo nella rete dell'hotel gli invia con l'\hyperref[sec:le-opzioni-da-conoscere]{opzione 121} le rotte 0.0.0.0/1 e 128.0.0.0/1. Che cosa succede, e perché?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: le due /1 sono più specifiche della \hyperref[sub:la-tabella-di-routing]{rotta di default} /0 della VPN e, per la regola del \hyperref[sub:la-regola-del-prefisso-piu-lungo]{prefisso più lungo}, vincono. Il traffico esce dalla scheda locale invece che dal tunnel, mentre la VPN risulta ancora connessa: è \hyperref[sec:attacchi-a-dhcp]{TunnelVision}.
+  \end{itemize}
+\item
+  Un messaggio arriva con \texttt{spf=pass} e \texttt{dmarc=fail}. Com'è possibile?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: \hyperref[sec:il-dns-e-la-posta-mx]{SPF} ha verificato il dominio della busta (MAIL FROM), che è quello dell'attaccante, mentre il From visibile è example.com. I due domini non sono allineati e non c'è una firma \hyperref[sec:il-dns-e-la-posta-mx]{DKIM} valida di example.com, quindi \hyperref[sec:il-dns-e-la-posta-mx]{DMARC} fallisce.
+  \end{itemize}
+\item
+  Un utente scrive male il nome di una condivisione di rete; un minuto dopo compare un'autenticazione NTLM verso 192.0.2.77, che è una postazione di lavoro. Che cosa è successo, e come si previene?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: il \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} ha risposto \hyperref[sec:codici-di-risposta]{NXDOMAIN}, Windows ha chiesto il nome con \hyperref[sec:quando-il-dns-non-basta-hosts]{LLMNR} o NBT-NS, e uno strumento come \hyperref[sub:perche-a-un-attaccante-piace-tanto]{Responder} su 192.0.2.77 ha risposto, raccogliendo l'hash NTLMv2. Si disattivano LLMNR e NetBIOS e si limita NTLM; 192.0.2.77 va trattato come host compromesso.
+  \end{itemize}
+\item
+  Nei log del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} una postazione contatta ogni 300 secondi, con pochi secondi di variazione, un dominio creato quattro giorni fa, con User-Agent python-requests. Ipotesi e passi?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: \hyperref[sub:che-cosa-guarda-un-soc-3]{beaconing} verso un server di comando (MITRE T1071.001). Identifichi il processo sull'host (EDR, Sysmon 3 e 22), controlli \hyperref[sub:indagare-passive-dns-whois-e-rdap]{WHOIS} e passive DNS del dominio, blocchi dominio e IP, cerchi lo stesso dominio negli altri log e isoli la postazione.
+  \end{itemize}
+\item
+  In \hyperref[sec:leggere-i-log-dns-log-e]{dns.log} un client interroga direttamente 8.8.8.8 invece del \hyperref[sec:gli-attori-2]{resolver} interno. Perché è un problema, e come si corregge?
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Soluzione}: quelle query sfuggono ai log, ai blocchi \hyperref[sub:bloccare-sinkhole-rpz-e-dns-protettivo]{RPZ} e al DNS protettivo aziendale. Si verifica chi le genera e si blocca sul firewall la porta 53 (e 853) verso l'esterno per tutti tranne il resolver.
+  \end{itemize}
+\end{enumerate}

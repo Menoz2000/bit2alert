@@ -1,0 +1,135 @@
+\chapter{DHCP: ciclo di vita del lease, relay e IPv6}\label{mod:dhcp-ciclo-di-vita-del-lease}
+
+Un indirizzo DHCP non è per sempre. Il client prova a rinnovarlo a metà del \hyperref[sec:i-tempi-del-lease-con-un]{lease}, cerca un altro server all'87,5\% e alla scadenza smette di usarlo.
+
+\section{I tempi del lease, con un lease di 24 ore}\label{sec:i-tempi-del-lease-con-un}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/09-dhcp-lease}
+  \caption{Lease di 24 ore: T1, T2 e scadenza in scala}
+  \label{fig:lease-di-24-ore}
+\end{figure}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1515}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3636}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3030}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Stato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Quando
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cosa fa il client
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+BOUND & Da 0 & Usa l'indirizzo & \\
+RENEWING & T1 = 50\%, cioè 12 ore & Chiede il rinnovo al server che gli ha dato l'indirizzo & REQUEST in unicast, con \hyperref[sec:l-intestazione]{ciaddr} = il proprio IP \\
+REBINDING & T2 = 87,5\%, cioè 21 ore & Il suo server non risponde: chiede a qualunque server & REQUEST in broadcast \\
+INIT & 100\%, cioè 24 ore & Smette di usare l'IP e ricomincia da capo & DISCOVER \\
+\end{longtable}
+
+Ogni ACK di rinnovo fa ripartire il conteggio da zero. Il server può cambiare T1 e T2 con le \hyperref[sec:le-opzioni-da-conoscere]{opzioni 58} e 59.
+
+\section{Al riavvio: INIT-REBOOT}\label{sec:al-riavvio-init-reboot}
+
+Se al riavvio il \hyperref[sec:i-tempi-del-lease-con-un]{lease} è ancora valido, il client salta il Discover. Manda subito un REQUEST in broadcast con l'\hyperref[sec:le-opzioni-da-conoscere]{opzione 50} uguale al vecchio IP.
+
+\begin{itemize}
+\tightlist
+\item
+  Se il server risponde ACK, bastano due messaggi: è per questo che a casa il portatile ritrova sempre lo stesso indirizzo.
+\item
+  Se risponde NAK, per esempio perché il portatile è stato portato in un'altra rete, il client rifà il \hyperref[mod:dhcp-lo-scambio-dora-pacchetto-per]{DORA} completo.
+\end{itemize}
+
+Gli stati previsti da RFC 2131 sono quindi: INIT, SELECTING (raccoglie le offerte), REQUESTING, BOUND, RENEWING, REBINDING, più INIT-REBOOT e REBOOTING dopo un riavvio.
+
+\section{Il relay agent: DHCP oltre la propria rete}\label{sec:il-relay-agent-dhcp-oltre-la}
+
+Il broadcast non attraversa i router. Un solo server può comunque servire molte reti grazie ai relay:
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/10-dhcp-relay}
+  \caption{DHCP relay: client e server in reti diverse}
+  \label{fig:dhcp-relay}
+\end{figure}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Un client della \hyperref[sub:vlan-e-802-1q]{VLAN} 20 (198.51.100.0/24) manda il suo DISCOVER in broadcast.
+\item
+  L'interfaccia del router in quella VLAN, 198.51.100.1, è configurata come relay. Scrive il proprio IP nel campo \hyperref[sec:l-intestazione]{giaddr}, incrementa hops, può aggiungere l'opzione 82 e inoltra il messaggio in unicast al server 192.0.2.10.
+\item
+  Il server legge giaddr = 198.51.100.1 e capisce da quale rete arriva la richiesta, quindi sceglie lo scope 198.51.100.0/24.
+\item
+  Il server risponde in unicast al relay, che consegna la risposta al client nella VLAN.
+\end{enumerate}
+
+La configurazione su un router Cisco è una riga:
+
+\begin{codice}
+interface Vlan20
+ ip address 198.51.100.1 255.255.255.0
+ ip helper-address 192.0.2.10
+\end{codice}
+
+L'opzione 82 contiene il circuit-id (la porta dello \hyperref[sub:come-impara-uno-switch]{switch}) e il remote-id (lo switch). Serve a localizzare fisicamente un dispositivo e ad applicare policy per porta.
+
+\section{APIPA: quando nessun server risponde}\label{sec:apipa-quando-nessun-server-risponde}
+
+Se nessun server risponde, Windows si assegna da solo un indirizzo 169.254.x.y/16 (link-local, RFC 3927). Prima verifica con \hyperref[sec:arp-e-neighbor-discovery]{ARP} che sia libero, poi continua a riprovare DHCP ogni 5 minuti.
+
+In pratica, un 169.254.x.x in \texttt{ipconfig} dice che il problema è raggiungere il server DHCP, non il \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}. Le cause tipiche sono cavo o Wi-Fi, \hyperref[sub:vlan-e-802-1q]{VLAN} sbagliata, \hyperref[sec:il-relay-agent-dhcp-oltre-la]{relay} mancante, server spento o pool esaurito.
+
+\section{IPv6: SLAAC e DHCPv6}\label{sec:ipv6-slaac-e-dhcpv6}
+
+In \hyperref[sec:ipv6-in-breve]{IPv6} non c'è broadcast. Il router si annuncia con i Router Advertisement (ICMPv6 tipo 134), e i loro flag dicono all'host come configurarsi:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Flag A} nelle informazioni sul prefisso, cioè \textbf{SLAAC}: l'host costruisce da solo l'indirizzo dal prefisso più un identificativo, di solito casuale per la privacy.
+\item
+  \textbf{Flag M (Managed)}: l'indirizzo va chiesto a DHCPv6 (modalità stateful).
+\item
+  \textbf{Flag O (Other)}: da DHCPv6 si prendono solo le altre informazioni, come il \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} (modalità stateless).
+\item
+  \textbf{Opzione RDNSS} (RFC 8106): il DNS può arrivare direttamente nel Router Advertisement, senza DHCPv6. Android non supporta DHCPv6 stateful, per questo molte reti usano SLAAC più RDNSS.
+\end{itemize}
+
+Lo scambio DHCPv6 è SOLICIT → ADVERTISE → REQUEST → REPLY. Con l'opzione Rapid Commit si riduce a SOLICIT → REPLY.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2079}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2574}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5347}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Aspetto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+DHCPv4
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+DHCPv6
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Porte & 67 server, 68 client & 547 server, 546 client \\
+Come si trova il server & Broadcast & Multicast ff02::1:2 \\
+Messaggi base & Discover, Offer, Request, Ack & Solicit, Advertise, Request, Reply \\
+Identità del client & \hyperref[sub:l-indirizzo-mac]{MAC} o client-id & DUID \\
+Default \hyperref[sec:gateway-e-routing]{gateway} & \hyperref[sec:le-opzioni-da-conoscere]{Opzione 3} & Non lo fornisce: arriva dal Router Advertisement \\
+Uso tipico extra & PXE, opzioni del produttore & Prefix delegation: l'operatore assegna un prefisso al router di casa \\
+\end{longtable}

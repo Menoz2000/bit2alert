@@ -1,0 +1,58 @@
+\section{PKI aziendali, ispezione TLS e firma digitale qualificata}\label{sec:pki-aziendali-ispezione-tls-e-firma}
+
+Le stesse idee valgono fuori dal Web pubblico. Le aziende hanno \hyperref[sub:la-ca-come-notaio-e-la]{PKI} interne, i \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} ispezionano il \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} con una propria CA, e in Italia la \hyperref[sub:firma-digitale-qualificata-ed-eidas]{firma digitale} ha valore legale grazie ai certificati qualificati.
+
+\subsection{La PKI aziendale}\phantomsection\label{sub:la-pki-aziendale}
+
+\begin{itemize}
+\tightlist
+\item
+  La soluzione più diffusa è \textbf{Active Directory Certificate Services} (AD CS); esistono anche EJBCA, step-ca e HashiCorp Vault. La root interna viene distribuita a tutti i PC del dominio tramite Group Policy.
+\item
+  Emette certificati per server web interni, per utenti e computer (spesso in automatico, con l'auto-enrollment), per il Wi-Fi con \hyperref[sub:chi-entra-nella-rete-802-1x]{802.1X}, per \hyperref[sec:vpn-e-tunnel]{VPN}, login con smart card, posta S/MIME e firma del software interno.
+\item
+  \textbf{AD CS mal configurato} è una delle strade più usate per conquistare un dominio Active Directory. La ricerca ``Certified Pre-Owned'' di SpecterOps (2021) ha catalogato le debolezze ESC1--ESC8. Esempio, ESC1: un modello di certificato lascia al richiedente la scelta del nome, un utente qualunque chiede un certificato a nome di un Domain Admin e lo usa per autenticarsi con Kerberos. Gli strumenti offensivi sono Certify e Certipy.
+\item
+  \textbf{Per un SOC}: gli eventi Windows 4886 (richiesta ricevuta) e 4887 (certificato emesso) sulla CA permettono di vedere chi chiede certificati, per chi e con quale modello.
+\end{itemize}
+
+\subsection{Certificati autofirmati}\phantomsection\label{sub:certificati-autofirmati}
+
+Vanno bene in laboratorio e per strumenti interni, se la fiducia è stabilita in altro modo (per esempio confrontando l'impronta). Sul Web abituano gli utenti a ignorare gli avvisi. Molti server di comando e controllo del malware usano certificati autofirmati o quelli predefiniti dei propri strumenti: sono indicatori utili.
+
+\subsection{L'ispezione TLS}\phantomsection\label{sub:l-ispezione-tls}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il proxy o il \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} di nuova generazione aziendale intercetta la connessione del PC verso www.example.com.
+\item
+  Verso il PC presenta un certificato per www.example.com generato al volo e firmato dalla \textbf{CA aziendale}, installata su tutti i PC: il browser non vede alcun errore.
+\item
+  Verso il sito apre una connessione TLS vera e verifica il certificato reale.
+\item
+  In mezzo vede il traffico in chiaro e può cercare malware o fughe di dati.
+\end{enumerate}
+
+I limiti: problemi di privacy, applicazioni con certificate pinning o \hyperref[sub:il-tls-reciproco-mtls]{mTLS} che smettono di funzionare, e un rischio in più se il proxy verifica male i certificati reali. Di solito si escludono categorie come banche e sanità. Per capire se una connessione è ispezionata basta guardare l'emittente del certificato: se è la CA aziendale e non una CA pubblica, c'è un proxy in mezzo.
+
+\subsection{Firma digitale qualificata ed eIDAS}\phantomsection\label{sub:firma-digitale-qualificata-ed-eidas}
+
+\begin{itemize}
+\tightlist
+\item
+  Il regolamento europeo \textbf{eIDAS} distingue tre livelli di firma elettronica: semplice, avanzata e \textbf{qualificata}. Quest'ultima ha lo stesso valore della firma autografa.
+\item
+  La firma qualificata richiede un \textbf{certificato qualificato}, emesso da un prestatore di servizi fiduciari qualificato, e un dispositivo sicuro per la chiave: smart card, token USB oppure un HSM remoto (la ``firma remota'' con codice OTP).
+\item
+  In Italia la \textbf{firma digitale} del Codice dell'Amministrazione Digitale è una firma qualificata. AgID pubblica l'elenco dei prestatori attivi in Italia.
+\item
+  I formati: \textbf{CAdES} (il file .p7m), \textbf{PAdES} (firma dentro il PDF) e \textbf{XAdES} (dentro un XML, come la fattura elettronica). La \textbf{\hyperref[sub:la-revoca-nella-firma-digitale]{marca temporale}} fissa data e ora della firma.
+\item
+  La \textbf{CNS} e la \textbf{CIE} contengono certificati per l'autenticazione, usati nel TLS reciproco.
+\item
+  Il formato \hyperref[sec:anatomia-di-un-certificato-x-509]{X.509} è lo stesso del Web; cambia l'ancora di fiducia. Al posto dei \hyperref[sub:i-trust-store]{trust store} dei browser c'è l'elenco europeo dei prestatori qualificati (EU Trusted List).
+\item
+  Esistono anche certificati qualificati per siti web (\textbf{QWAC}), oggetto di un lungo confronto tra l'Unione Europea e i produttori di browser.
+\end{itemize}

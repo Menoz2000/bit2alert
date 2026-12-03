@@ -1,0 +1,113 @@
+\section{ICMP, ping e traceroute}\label{sec:icmp-ping-e-traceroute}
+
+ICMP è il canale di servizio di IP. Segnala gli errori (destinazione irraggiungibile, \hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL} scaduto, pacchetto troppo grande) e permette la diagnostica con \hyperref[sub:ping]{ping} e \hyperref[sub:traceroute]{traceroute}.
+
+\subsection{Il messaggio ICMP}\phantomsection\label{sub:il-messaggio-icmp}
+
+Viaggia dentro IP con numero di protocollo 1. L'intestazione è minima: Type (8 bit), Code (8 bit), Checksum (16 bit), poi campi che dipendono dal tipo. Un messaggio di errore contiene l'intestazione IP e i primi 8 byte del pacchetto che l'ha causato. Sono proprio le porte \hyperref[sec:udp-campo-per-campo]{UDP} o \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}: così il mittente capisce quale connessione ha avuto il problema.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1089}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1386}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2871}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4653}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Codice
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nome
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Chi lo genera, e quando
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+0 & 0 & Echo Reply & La destinazione, in risposta a un ping \\
+3 & 0 & Net Unreachable & Un router che non ha una rotta per la rete \\
+3 & 1 & Host Unreachable & L'ultimo router, quando l'\hyperref[sec:arp-e-neighbor-discovery]{ARP} verso l'host non riceve risposta \\
+3 & 3 & Port Unreachable & L'host di destinazione, per un pacchetto UDP verso una porta chiusa \\
+3 & 4 & Fragmentation Needed & Un router, per un pacchetto più grande della \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} con DF = 1; contiene la MTU accettata \\
+3 & 13 & Administratively Prohibited & Un \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} che rifiuta esplicitamente il traffico \\
+5 & 0--3 & Redirect & Un router che segnala un \hyperref[sec:gateway-e-routing]{gateway} migliore; spesso disattivato perché abusabile \\
+8 & 0 & Echo Request & Il ping \\
+11 & 0 & Time Exceeded & Un router che scarta un pacchetto con TTL arrivato a 0 \\
+\end{longtable}
+
+\subsection{ping}\phantomsection\label{sub:ping}
+
+\begin{codice}
+$ ping -c 3 203.0.113.10
+64 bytes from 203.0.113.10: icmp_seq=1 ttl=54 time=12.4 ms
+64 bytes from 203.0.113.10: icmp_seq=2 ttl=54 time=12.1 ms
+64 bytes from 203.0.113.10: icmp_seq=3 ttl=54 time=12.8 ms
+
+--- 203.0.113.10 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss
+rtt min/avg/max/mdev = 12.1/12.4/12.8/0.3 ms
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{icmp\_seq} numera le richieste: un buco nella sequenza è una perdita. \texttt{time} è il tempo di andata e ritorno (RTT).
+\item
+  \texttt{ttl=54} suggerisce un sistema Linux (TTL iniziale 64) a circa 10 router di distanza.
+\item
+  Nessuna risposta non significa host spento: molti firewall bloccano l'Echo Request, e Windows lo blocca in ingresso di default.
+\item
+  Per verificare la MTU: \texttt{ping\ -M\ do\ -s\ 1472\ \textless{}host\textgreater{}} su Linux, \texttt{ping\ -f\ -l\ 1472\ \textless{}host\textgreater{}} su Windows. 1472 byte di dati + 8 di ICMP + 20 di IP fanno esattamente 1500.
+\end{itemize}
+
+\subsection{traceroute}\phantomsection\label{sub:traceroute}
+
+Traceroute invia pacchetti con TTL 1, poi 2, poi 3 e così via. Ogni router che porta il TTL a zero risponde con un Time Exceeded e rivela così il proprio indirizzo. La destinazione, alla fine, risponde in modo diverso: Port Unreachable se la sonda era UDP (default su Linux, porte da 33434 in su), Echo Reply se era ICMP (default di \texttt{tracert} su Windows).
+
+\begin{codice}
+$ traceroute 203.0.113.10
+ 1  192.0.2.1      0.512 ms  0.488 ms  0.470 ms
+ 2  198.51.100.1   8.912 ms  9.104 ms  8.877 ms
+ 3  * * *
+ 4  203.0.113.10  12.310 ms 12.105 ms 12.402 ms
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  Ogni riga riporta tre sonde. \texttt{*\ *\ *} indica un router che non risponde o che viene filtrato: di solito non è un guasto.
+\item
+  Un salto improvviso del tempo indica il tratto lento; ricorda però che il percorso di ritorno può essere diverso.
+\item
+  Se il firewall blocca UDP e ICMP, \texttt{traceroute\ -T\ -p\ 443} usa sonde TCP SYN. \texttt{mtr} unisce ping e traceroute in tempo reale.
+\end{itemize}
+
+\subsection{Path MTU Discovery e il ``buco nero''}\phantomsection\label{sub:path-mtu-discovery-e-il-buco}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il mittente invia i pacchetti con DF = 1.
+\item
+  Un router con MTU più piccola li scarta e risponde con ICMP tipo 3 codice 4, indicando la MTU che accetta.
+\item
+  Il mittente riduce la dimensione dei pacchetti per quella destinazione.
+\end{enumerate}
+
+Se un firewall blocca quell'ICMP si crea un \textbf{buco nero}: l'\hyperref[sub:l-apertura-three-way-handshake]{handshake TCP} passa (pacchetti piccoli) ma i trasferimenti grandi si bloccano. Si risolve lasciando passare ICMP tipo 3 codice 4, oppure con il \emph{\hyperref[sub:il-trasferimento-dei-dati]{MSS} clamping} sul router (\secref{sec:tcp-connessione-affidabilita-e-chiusura}{sec:tcp-connessione-affidabilita-e-chiusura}). In \hyperref[sec:ipv6-in-breve]{IPv6} il messaggio equivalente è ``Packet Too Big'' (ICMPv6 tipo 2): bloccare ICMPv6 rompe IPv6, \hyperref[sub:ipv6-neighbor-discovery-al-posto-di]{Neighbor Discovery} compreso.
+
+\subsection{ICMP e sicurezza}\phantomsection\label{sub:icmp-e-sicurezza}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Ricognizione}: un ping sweep (\texttt{nmap\ -sn\ 192.0.2.0/24}) scopre quali host sono attivi.
+\item
+  \textbf{Tunneling ICMP} (MITRE T1095): strumenti come ptunnel o icmpsh nascondono dati nel contenuto dei ping. Segnali: ping con contenuto grande o insolito, volumi alti di Echo verso un singolo host esterno.
+\item
+  \textbf{Smurf} (storico): ping verso un indirizzo di broadcast con mittente falsificato, e tutte le risposte piovono sulla vittima. Oggi i router non inoltrano i broadcast diretti.
+\item
+  \textbf{Regola pratica}: non bloccare ICMP alla cieca. Lascia passare almeno Echo, Destination Unreachable (soprattutto Fragmentation Needed) e Time Exceeded.
+\end{itemize}

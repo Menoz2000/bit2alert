@@ -1,0 +1,79 @@
+\section{La catena di fiducia e i trust store}\label{sec:la-catena-di-fiducia-e-i}
+
+Il server non presenta un solo certificato ma una catena: il proprio (la foglia), firmato da una CA intermedia, a sua volta firmata da una CA radice. Il client conosce già la radice, perché è nel suo \hyperref[sub:i-trust-store]{trust store}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/15-catena-di-fiducia}
+  \caption{Catena di fiducia: root, intermedia, foglia}
+  \label{fig:catena-di-fiducia}
+\end{figure}
+
+Il server invia solo i due certificati in basso; la root il client ce l'ha già, ed è l'unico punto in cui la fiducia non si dimostra con una firma.
+
+\subsection{I tre livelli}\phantomsection\label{sub:i-tre-livelli}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Root CA}: il suo certificato è \hyperref[sub:certificati-autofirmati]{autofirmato} (issuer e subject coincidono) e dura 20--25 anni. La chiave privata sta in un HSM, spento e chiuso in cassaforte, e si usa solo in cerimonie formali per firmare le intermedie. La sua firma non dimostra nulla: la fiducia nasce dal fatto che il certificato è nel trust store.
+\item
+  \textbf{CA intermedia}: firmata dalla root, è online e firma ogni giorno i certificati dei clienti. Se viene compromessa la si revoca senza dover sostituire la root su miliardi di dispositivi. Può essere limitata ad alcuni domini (Name Constraints).
+\item
+  \textbf{Certificato foglia} (end-entity): quello del server, con CA:FALSE e una durata breve.
+\item
+  Il server deve inviare la foglia e le intermedie, non la root. L'errore classico è dimenticare l'intermedia: alcuni browser recuperano la catena da soli (dalla cache o dall'URL nell'AIA), mentre curl, Java o le app mobili falliscono con ``unable to get local issuer certificate''.
+\end{itemize}
+
+\subsection{Come si verifica ogni anello}\phantomsection\label{sub:come-si-verifica-ogni-anello}
+
+Per ogni coppia figlio--padre il client controlla che:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  l'Issuer del figlio coincida con il Subject del padre, e l'Authority Key Identifier del figlio con il Subject Key Identifier del padre;
+\item
+  la firma del figlio si verifichi con la chiave pubblica del padre;
+\item
+  il padre abbia CA:TRUE e il permesso keyCertSign, e che la lunghezza massima della catena sia rispettata;
+\item
+  entrambi siano nel periodo di validità.
+\end{enumerate}
+
+Si risale così fino a un certificato presente nel trust store: l'\textbf{ancora di fiducia}.
+
+\subsection{I trust store}\phantomsection\label{sub:i-trust-store}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4900}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Chi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Trust store
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Note
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Firefox, Thunderbird & Mozilla Root Store (NSS) & Indipendente dal sistema operativo; base per molte distribuzioni Linux \\
+Chrome & Chrome Root Store & Uguale su Windows, macOS e Linux \\
+Windows, Edge & Microsoft Trusted Root Program & Si vede con certmgr.msc; sta nel registro sotto HKLM\textbackslash SOFTWARE\textbackslash Microsoft\textbackslash SystemCertificates \\
+macOS, iOS & Apple Root Certificate Program & Accesso Portachiavi \\
+Linux & Pacchetto ca-certificates & File in /etc/ssl/certs o /etc/pki/tls \\
+Java & File cacerts del JRE & Separato da quello del sistema: ``funziona nel browser ma non nell'applicazione'' \\
+Python (requests) & Pacchetto certifi & Copia del Mozilla Root Store \\
+Android & Archivio di sistema e archivio utente & Dal 2016 (Android 7) le app ignorano di default le CA aggiunte dall'utente \\
+\end{longtable}
+
+Un'azienda può aggiungere una propria root a tutti i PC tramite Group Policy o MDM: è normale per la \hyperref[sub:la-ca-come-notaio-e-la]{PKI} interna e per l'\hyperref[sub:l-ispezione-tls]{ispezione TLS}. È anche una tecnica d'attacco: installare una root falsa (MITRE T1553.004) permette di intercettare il traffico \hyperref[sec:http-in-breve]{HTTPS} senza avvisi.
+
+\subsection{La firma incrociata (cross-signing)}\phantomsection\label{sub:la-firma-incrociata-cross-signing}
+
+Una CA nuova fa firmare la propria root da una root già diffusa, così i dispositivi vecchi la accettano finché la nuova root non è ovunque. Let's Encrypt ha fatto così con IdenTrust: quando la vecchia root DST Root CA X3 è scaduta, il 30 settembre 2021, molti dispositivi datati hanno smesso di fidarsi dei siti. Una catena può quindi avere più percorsi validi, e il client sceglie quello che riesce a verificare.

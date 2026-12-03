@@ -1,0 +1,50 @@
+\section{Quando la fiducia si rompe: incidenti e attacchi}\label{sec:quando-la-fiducia-si-rompe-incidenti}
+
+La \hyperref[sub:la-ca-come-notaio-e-la]{PKI} è forte quanto la CA più debole del \hyperref[sub:i-trust-store]{trust store}: qualunque CA fidata può emettere un certificato per qualunque dominio. Quasi tutte le regole di oggi nascono da un incidente.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1089}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1980}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3465}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3465}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Anno
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Caso
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa è successo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+La lezione
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2024 & Entrust & Chrome smette di fidarsi dei certificati Entrust emessi dopo il 31 ottobre 2024, dopo anni di violazioni delle regole & Un root program può escludere anche una CA storica \\
+2021 & Scadenza di DST Root CA X3 & La vecchia root che firmava in modo incrociato Let's Encrypt scade il 30 settembre: molti dispositivi datati smettono di fidarsi dei siti & Trust store vecchi e catene vanno gestiti \\
+2020 & SolarWinds & La backdoor SUNBURST viaggia in aggiornamenti firmati con il certificato legittimo del produttore, dopo la compromissione della build & Una firma valida dice chi ha firmato, non che il codice sia innocuo \\
+2019 & Kazakhstan & Il governo chiede ai cittadini di installare una propria root per intercettare il traffico \hyperref[sec:http-in-breve]{HTTPS}; i browser la bloccano & Una root installata dall'utente equivale a un man-in-the-middle \\
+2018 & Symantec & Dopo ripetuti errori di emissione, Chrome e Firefox smettono di fidarsi delle sue root & Nascono controlli molto più severi sulle CA \\
+2015 & Lenovo Superfish & Un adware preinstallato aggiunge una root con la stessa chiave privata su tutti i portatili & Chiunque estragga la chiave può intercettare tutti quei PC \\
+2011 & DigiNotar & La CA olandese viene violata; un certificato falso per *.google.com intercetta utenti in Iran. DigiNotar viene rimossa dai trust store e fallisce & Da qui nasce \hyperref[sec:certificate-transparency]{Certificate Transparency} \\
+2011 & Comodo & Un'autorità di registrazione compromessa emette certificati falsi per Google, Yahoo e Microsoft & Le RA sono parte della superficie d'attacco \\
+2010 & Stuxnet & Il worm è firmato con certificati rubati a Realtek e JMicron & Le chiavi di firma del codice vanno protette in HSM \\
+2008 & Collisioni MD5 & Alcuni ricercatori creano un certificato di CA falso sfruttando collisioni MD5 & Gli algoritmi deboli vanno ritirati in fretta (poi è toccato a SHA-1) \\
+\end{longtable}
+
+\subsection{Le tecniche d'attacco da conoscere}\phantomsection\label{sub:le-tecniche-d-attacco-da-conoscere}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Installare una root falsa} (MITRE T1553.004): permette di intercettare HTTPS senza avvisi; è il primo passo di molti malware bancari e di molti strumenti di intercettazione.
+\item
+  \textbf{Firmare il malware} con certificati di firma del codice rubati o comprati (MITRE T1553.002, T1588.003), per superare SmartScreen e i controlli dell'antivirus.
+\item
+  \textbf{Phishing con certificati validi}: un certificato \hyperref[sub:tre-livelli-di-validazione]{DV} si ottiene in pochi minuti per qualunque dominio simile a quello della vittima.
+\item
+  \textbf{Abuso di \hyperref[sub:la-pki-aziendale]{AD CS}} (ESC1--ESC8): ottenere certificati a nome di altri utenti e usarli per autenticarsi.
+\item
+  \textbf{Chiavi private esposte}: file .key o .pfx finiti in repository pubblici, immagini Docker o backup. Chi le trova può impersonare il servizio finché il certificato non viene revocato o scade.
+\end{itemize}

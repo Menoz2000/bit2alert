@@ -1,0 +1,110 @@
+\section{Tutto insieme: una query DNS smontata byte per byte}\label{sec:tutto-insieme-una-query-dns-smontata}
+
+Questo è il frame completo che il PC 192.0.2.105/24 invia al server \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} 192.0.2.53, nella stessa \hyperref[sec:subnetting-passo-per-passo]{subnet}, per chiedere l'indirizzo di www.example.com. Sono 75 byte come li mostra Wireshark, più i 4 del \hyperref[sub:il-frame-ethernet-ii]{FCS} sul cavo. I checksum sono calcolati sui byte veri.
+
+\subsection{Prima di trasmettere}\phantomsection\label{sub:prima-di-trasmettere}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  L'applicazione chiede l'indirizzo al \hyperref[sec:gli-attori-2]{resolver} del sistema, che prepara la query DNS (\modref{mod:dns-il-messaggio-byte-per-byte}{mod:dns-il-messaggio-byte-per-byte}).
+\item
+  Il kernel apre un \hyperref[sub:socket-e-quintupla]{socket} \hyperref[sec:udp-campo-per-campo]{UDP} e sceglie una \hyperref[sub:le-porte]{porta effimera}, qui 54321.
+\item
+  \textbf{Decisione di routing}: 192.0.2.53 appartiene a 192.0.2.0/24, quindi è locale. Consegna diretta su eth0, senza \hyperref[sec:gateway-e-routing]{gateway}.
+\item
+  \textbf{\hyperref[sec:arp-e-neighbor-discovery]{ARP}}: il PC cerca in cache il \hyperref[sub:l-indirizzo-mac]{MAC} di 192.0.2.53. Se non c'è, prima invia una richiesta ARP e aspetta la risposta: 00:50:56:aa:bb:cc.
+\item
+  Costruisce le intestazioni UDP, IP ed \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet}, e la scheda trasmette.
+\end{enumerate}
+
+\subsection{Il frame in esadecimale}\phantomsection\label{sub:il-frame-in-esadecimale}
+
+Così lo mostra Wireshark; la colonna a sinistra è la posizione in esadecimale.
+
+\begin{codice}
+0000  00 50 56 aa bb cc 00 1a 2b 3c 4d 5e 08 00 45 00
+0010  00 3d 4b 1d 00 00 40 11 aa f4 c0 00 02 69 c0 00
+0020  02 35 d4 31 00 35 00 29 42 0f 1a 2b 01 00 00 01
+0030  00 00 00 00 00 00 03 77 77 77 07 65 78 61 6d 70
+0040  6c 65 03 63 6f 6d 00 00 01 00 01
+\end{codice}
+
+\subsection{Campo per campo}\phantomsection\label{sub:campo-per-campo}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1273}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1545}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2364}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.3000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Byte (decimale)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Valore
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Livello
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+0--5 & 00 50 56 aa bb cc & Ethernet & MAC destinazione & Il server DNS, trovato con ARP \\
+6--11 & 00 1a 2b 3c 4d 5e & Ethernet & MAC sorgente & Il PC \\
+12--13 & 08 00 & Ethernet & EtherType & \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} \\
+14 & 45 & IP & Version e IHL & Versione 4, intestazione di 5 × 4 = 20 byte \\
+15 & 00 & IP & DSCP ed ECN & Nessuna priorità particolare \\
+16--17 & 00 3d & IP & Total Length & 61 byte: 20 di IP, 8 di UDP, 33 di DNS \\
+18--19 & 4b 1d & IP & Identification & Usato solo se il pacchetto venisse frammentato \\
+20--21 & 00 00 & IP & Flags e Fragment Offset & Nessun frammento, DF non impostato \\
+22 & 40 & IP & \hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL} & 64: è un Linux \\
+23 & 11 & IP & Protocol & 17, cioè UDP \\
+24--25 & aa f4 & IP & Header Checksum & Calcolato qui sotto \\
+26--29 & c0 00 02 69 & IP & Source Address & 192.0.2.105 \\
+30--33 & c0 00 02 35 & IP & Destination Address & 192.0.2.53 \\
+34--35 & d4 31 & UDP & Source Port & 54321, la porta effimera \\
+36--37 & 00 35 & UDP & Destination Port & 53, il DNS \\
+38--39 & 00 29 & UDP & Length & 41 byte: 8 di intestazione e 33 di dati \\
+40--41 & 42 0f & UDP & Checksum & Calcolato con la pseudo-intestazione \\
+42--43 & 1a 2b & DNS & ID & Lo ripeterà la risposta \\
+44--45 & 01 00 & DNS & Flag & RD = 1: ``fai tu la ricorsione'' \\
+46--53 & 00 01 00 00 00 00 00 00 & DNS & Contatori & Una domanda, nessun record \\
+54--70 & 03 77 77 77 \ldots{} 00 & DNS & QNAME & www.example.com in etichette \\
+71--72 & 00 01 & DNS & QTYPE & A \\
+73--74 & 00 01 & DNS & QCLASS & IN \\
+\end{longtable}
+
+\subsection{Il checksum IP, fatto a mano}\phantomsection\label{sub:il-checksum-ip-fatto-a-mano}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Si prende l'intestazione IP con il campo checksum a zero e la si divide in parole da 16 bit: 4500, 003d, 4b1d, 0000, 4011, 0000, c000, 0269, c000, 0235.
+\item
+  Si sommano: il totale è 0x25509.
+\item
+  Si riporta il bit in eccesso (``end-around carry''): 0x5509 + 0x2 = 0x550b.
+\item
+  Si invertono tutti i bit: ¬0x550b = \textbf{0xaaf4}, il valore nel pacchetto.
+\end{enumerate}
+
+Chi riceve somma tutte e dieci le parole, checksum compreso, e deve ottenere 0xffff, che invertito dà zero. Ogni router che decrementa il TTL deve rifare questo calcolo. Il checksum UDP 0x420f si ottiene allo stesso modo, aggiungendo la pseudo-intestazione (\secref{sec:udp-campo-per-campo}{sec:udp-campo-per-campo}).
+
+\subsection{E se la destinazione non fosse locale?}\phantomsection\label{sub:e-se-la-destinazione-non-fosse}
+
+Se il DNS fosse 8.8.8.8, cambierebbero due cose: il MAC di destinazione sarebbe quello del \textbf{gateway} 192.0.2.1, e l'IP di destinazione sarebbe 8.8.8.8. Tutto il resto resterebbe uguale. Lo stesso accadrebbe con la \hyperref[sub:maschera-e-notazione-cidr]{maschera} /26 dell'esempio nella \secref{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo}: con quella maschera 192.0.2.53 non è più locale.
+
+\subsection{La risposta}\phantomsection\label{sub:la-risposta}
+
+Il server risponde con un frame di 91 byte: 14 di Ethernet, 20 di IP, 8 di UDP e i 49 della risposta DNS del \modref{mod:dns-il-messaggio-byte-per-byte}{mod:dns-il-messaggio-byte-per-byte}. MAC, indirizzi IP e porte sono invertiti: dalla porta 53 alla 54321. Il kernel del PC consegna il datagramma al socket in ascolto su 54321, cioè al resolver che aveva fatto la domanda.
+
+\subsection{Prova tu}\phantomsection\label{sub:prova-tu}
+
+Salva il dump esadecimale qui sopra in un file frame.txt ed esegui \texttt{text2pcap\ frame.txt\ frame.pcap} (è incluso in Wireshark). Aprendo frame.pcap, Wireshark decodifica il frame campo per campo e conferma che entrambi i checksum sono corretti.

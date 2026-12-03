@@ -1,0 +1,113 @@
+\section{Modelli a livelli: OSI e TCP/IP}\label{sec:modelli-a-livelli-osi-e-tcp}
+
+Una rete funziona perché il problema è diviso in livelli. Ognuno offre un servizio al livello sopra, usa quello sotto e ``parla'' solo con il livello pari della macchina dall'altra parte.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/01-osi-tcpip}
+  \caption{Modelli OSI e TCP/IP: 7 e 4 livelli}
+  \label{fig:modelli-osi-e-tcp}
+\end{figure}
+
+Le righe sono allineate: ogni livello \hyperref[sub:il-modello-tcp-ip-quattro-livelli]{TCP/IP} copre i livelli \hyperref[sub:il-modello-iso-osi-sette-livelli]{OSI} alla sua sinistra. Con \hyperref[sec:udp-campo-per-campo]{UDP} l'unità di dati del trasporto si chiama datagramma.
+
+\subsection{Perché dividere in livelli}\phantomsection\label{sub:perche-dividere-in-livelli}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Divide et impera}: ogni livello risolve un solo problema. Il trasporto non sa come viaggia un bit su un cavo, il cavo non sa cos'è una porta.
+\item
+  \textbf{Sostituibilità}: puoi passare da \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} a Wi-Fi senza cambiare \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}, o da \hyperref[sec:http-in-breve]{HTTP}/1.1 a \hyperref[sub:le-versioni]{HTTP/2} senza cambiare IP.
+\item
+  \textbf{Standard e interoperabilità}: interfacce chiare tra livelli permettono a produttori diversi di parlarsi.
+\item
+  \textbf{Due tipi di comunicazione}: quella \emph{verticale} è reale (ogni livello passa i dati a quello sotto, fino al cavo); quella \emph{orizzontale} è virtuale (il livello N di A dialoga con il livello N di B seguendo un protocollo, come se fossero collegati direttamente).
+\end{itemize}
+
+\subsection{Il modello ISO/OSI: sette livelli}\phantomsection\label{sub:il-modello-iso-osi-sette-livelli}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.0800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2700}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+N.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Livello
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa fa
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Unità di dati (PDU)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+7 & Applicazione & Offre i servizi ai programmi dell'utente & HTTP, \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}, SMTP, SSH & Messaggio \\
+6 & Presentazione & Rappresenta i dati: codifica dei caratteri, compressione, cifratura & UTF-8, formati MIME, in parte \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} & Messaggio \\
+5 & Sessione & Apre, gestisce e chiude il dialogo tra due applicazioni & Sessioni RPC, \hyperref[sec:quando-il-dns-non-basta-hosts]{NetBIOS} session & Messaggio \\
+4 & Trasporto & Consegna da processo a processo, tramite le porte; con TCP anche affidabilità e ordine & TCP, UDP & Segmento (TCP), datagramma (UDP) \\
+3 & Rete & Consegna da host a host attraverso più reti: indirizzi IP e instradamento & \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}, \hyperref[sec:ipv6-in-breve]{IPv6}, \hyperref[sec:icmp-ping-e-traceroute]{ICMP} & Pacchetto \\
+2 & Collegamento & Consegna tra nodi adiacenti sulla stessa rete: frame, indirizzi \hyperref[sub:l-indirizzo-mac]{MAC}, controllo degli errori & Ethernet, Wi-Fi 802.11 & Frame \\
+1 & Fisico & Trasforma i bit in segnali su un mezzo: tensioni, luce, onde radio & 1000BASE-T, fibra ottica, radio Wi-Fi & Bit \\
+\end{longtable}
+
+\subsection{Il modello TCP/IP: quattro livelli}\phantomsection\label{sub:il-modello-tcp-ip-quattro-livelli}
+
+OSI è nato come modello teorico di riferimento; TCP/IP è nato dall'implementazione reale di ARPANET e di Internet. Lo stack che usi ogni giorno è TCP/IP, ma per parlarne si usa la numerazione OSI: ``\hyperref[sub:come-impara-uno-switch]{switch} di livello 2'', ``\hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} di livello 7''.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2900}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Livello TCP/IP
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Livelli OSI corrispondenti
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Protocolli
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Applicazione & 5, 6, 7 & DHCP, DNS, HTTP, TLS, SSH, SMTP \\
+Trasporto & 4 & TCP, UDP (\hyperref[sub:una-nota-su-quic]{QUIC} si appoggia su UDP) \\
+Internet & 3 & IP, ICMP \\
+Accesso alla rete (link) & 1, 2 & Ethernet, Wi-Fi, \hyperref[sec:arp-e-neighbor-discovery]{ARP} \\
+\end{longtable}
+
+\subsection{Dove stanno i protocolli di questa guida}\phantomsection\label{sub:dove-stanno-i-protocolli-di-questa}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{DHCP} è un protocollo applicativo su UDP 67/68, anche se il suo scopo è configurare il livello 3.
+\item
+  \textbf{DNS} è applicativo, su UDP e TCP 53.
+\item
+  \textbf{ARP} sta a cavallo tra livello 2 e 3 (a volte detto ``2,5''): viaggia direttamente dentro un frame Ethernet (\hyperref[sub:il-frame-ethernet-ii]{EtherType} 0x0806), senza intestazione IP, ma esiste solo per servire IP.
+\item
+  \textbf{ICMP} fa parte del livello 3: viaggia dentro IP (protocollo numero 1) e serve a segnalare errori e fare diagnostica.
+\end{itemize}
+
+\subsection{Dove vive ogni livello, e chi lo legge}\phantomsection\label{sub:dove-vive-ogni-livello-e-chi}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Applicazione}: processi in spazio utente, come il browser o il client DHCP.
+\item
+  \textbf{Trasporto e rete}: dentro il kernel del sistema operativo. Le applicazioni li usano tramite le \hyperref[sub:le-socket-api-come-un-programma]{socket API} (\secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}).
+\item
+  \textbf{Collegamento e fisico}: driver e scheda di rete.
+\item
+  \textbf{Apparati}: un hub ripete i bit (livello 1); uno switch legge i MAC (livello 2); un router legge gli IP (livello 3); firewall e \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy} possono guardare fino al livello 7.
+\end{itemize}

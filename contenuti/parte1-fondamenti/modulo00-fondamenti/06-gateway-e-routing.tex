@@ -1,0 +1,172 @@
+\section{Gateway e routing}\label{sec:gateway-e-routing}
+
+Il gateway è la porta d'uscita della \hyperref[sec:subnetting-passo-per-passo]{subnet}: l'host gli consegna tutto ciò che non è locale. Da lì ogni router sceglie il passo successivo leggendo la propria \hyperref[sub:la-tabella-di-routing]{tabella di routing}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/04-percorso-due-router}
+  \caption{Un pacchetto attraverso due router: 3 tratti}
+  \label{fig:un-pacchetto-attraverso-due}
+\end{figure}
+
+Ogni tratto è un collegamento di livello 2 a sé: il router toglie il vecchio frame e ne costruisce uno nuovo, mentre il pacchetto IP all'interno resta lo stesso, con un \hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL} in meno.
+
+\subsection{Che cosa cambia a ogni passaggio}\phantomsection\label{sub:che-cosa-cambia-a-ogni-passaggio}
+
+Senza \hyperref[sec:nat-e-pat]{NAT}, gli indirizzi IP di sorgente e destinazione restano gli stessi dall'inizio alla fine. A ogni tratto cambiano invece i \hyperref[sub:l-indirizzo-mac]{MAC}, perché il livello 2 vale solo tra vicini, e il TTL scende di uno.
+
+Esempio: il PC 192.0.2.105 apre una pagina sul server 203.0.113.10, passando da R1 (il suo gateway, 192.0.2.1) e da R2.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1386}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2970}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2277}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2475}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.0891}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tratto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+MAC sorgente
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+MAC destinazione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+IP sorgente → destinazione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+TTL
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+PC → R1 & PC & R1, interfaccia LAN & 192.0.2.105 → 203.0.113.10 & 64 \\
+R1 → R2 & R1, interfaccia WAN & R2 & uguale & 63 \\
+R2 → server & R2, interfaccia verso il server & Server & uguale & 62 \\
+\end{longtable}
+
+Il PC non conoscerà mai il MAC di R2 o del server: chiede con \hyperref[sec:arp-e-neighbor-discovery]{ARP} solo quello del proprio gateway.
+
+\subsection{La tabella di routing}\phantomsection\label{sub:la-tabella-di-routing}
+
+Ogni riga dice: per questa rete di destinazione, passa da questo next hop (o consegna direttamente) attraverso questa interfaccia. Le righe hanno quattro origini possibili:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Connesse}: create in automatico quando un'interfaccia ha un IP. Con 192.0.2.105/24 su eth0 nasce la rotta ``192.0.2.0/24 → diretta su eth0''.
+\item
+  \textbf{Statiche}: aggiunte a mano.
+\item
+  \textbf{Di default}: 0.0.0.0/0, la rotta usata quando nessun'altra corrisponde. Su un PC punta al gateway ricevuto dal \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}.
+\item
+  \textbf{Dinamiche}: imparate da altri router con un protocollo di routing.
+\end{itemize}
+
+Così appare su Linux con \texttt{ip\ route}:
+
+\begin{codice}
+default via 192.0.2.1 dev eth0 proto dhcp metric 100
+192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.105
+10.8.0.0/24 via 192.0.2.254 dev eth0
+\end{codice}
+
+\texttt{proto\ dhcp} dice che la rotta di default viene dall'\hyperref[sec:le-opzioni-da-conoscere]{opzione 3} del DHCP. Su Windows si usa \texttt{route\ print} o \texttt{Get-NetRoute}.
+
+\subsection{La regola del prefisso più lungo}\phantomsection\label{sub:la-regola-del-prefisso-piu-lungo}
+
+Se più righe corrispondono alla destinazione, vince la più specifica, cioè quella con il prefisso più lungo (longest prefix match). A parità di prefisso decide la metrica. La tabella di un router d'esempio:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Rete di destinazione
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Next hop
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Interfaccia
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+0.0.0.0/0 & 198.51.100.254 & wan0 \\
+10.0.0.0/8 & 10.255.0.1 & core0 \\
+10.20.0.0/16 & 10.255.0.2 & core0 \\
+10.20.30.0/24 & consegna diretta & lan3 \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  10.20.30.40 corrisponde a /0, /8, /16 e /24: vince la /24, consegna diretta su lan3.
+\item
+  10.20.99.1 corrisponde a /0, /8 e /16: va a 10.255.0.2.
+\item
+  10.99.0.1 corrisponde a /0 e /8: va a 10.255.0.1.
+\item
+  8.8.8.8 corrisponde solo alla rotta di default: esce da wan0.
+\end{itemize}
+
+\subsection{Il lavoro di un router, passo per passo}\phantomsection\label{sub:il-lavoro-di-un-router-passo}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Riceve un frame indirizzato al proprio MAC e toglie l'intestazione \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet}.
+\item
+  Verifica il checksum IP e decrementa il TTL. Se il TTL arriva a 0, scarta il pacchetto e manda al mittente un \hyperref[sec:icmp-ping-e-traceroute]{ICMP} Time Exceeded.
+\item
+  Cerca nella tabella la rotta con il \hyperref[sub:la-regola-del-prefisso-piu-lungo]{prefisso più lungo}. Se non ne trova, scarta e manda un ICMP Destination Unreachable.
+\item
+  Se il pacchetto supera la \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} dell'interfaccia di uscita, lo frammenta, oppure (con DF) lo scarta e invia un ICMP ``fragmentation needed''.
+\item
+  Chiede con ARP il MAC del next hop, oppure della destinazione se è su una rete collegata direttamente.
+\item
+  Costruisce il nuovo frame e lo trasmette.
+\end{enumerate}
+
+Un host Linux diventa router abilitando l'inoltro: \texttt{sysctl\ -w\ net.ipv4.ip\_forward=1}, e per renderlo permanente \texttt{net.ipv4.ip\_forward=1} in /etc/sysctl.conf, ricaricato con \texttt{sysctl\ -p}.
+
+\subsection{Configurare gateway e rotte}\phantomsection\label{sub:configurare-gateway-e-rotte}
+
+\begin{codice}
+# Vecchio stile (net-tools), come nei laboratori con Marionnet
+route -n
+route add default gw 192.0.2.1
+route add -net 10.8.0.0 netmask 255.255.255.0 gw 192.0.2.254
+
+# Stile moderno (iproute2)
+ip route
+ip route add default via 192.0.2.1
+ip route add 10.8.0.0/24 via 192.0.2.254
+ip route get 10.8.0.5        # quale rotta userebbe il kernel per questa destinazione
+\end{codice}
+
+Configurazione permanente su Debian, in /etc/network/interfaces:
+
+\begin{codice}
+auto eth0
+iface eth0 inet static
+    address 192.0.2.105
+    netmask 255.255.255.0
+    gateway 192.0.2.1
+    post-up ip route add 10.8.0.0/24 via 192.0.2.254
+\end{codice}
+
+Su Windows: \texttt{route\ add\ 10.8.0.0\ mask\ 255.255.255.0\ 192.0.2.254}.
+
+\subsection{Il routing dinamico in breve}\phantomsection\label{sub:il-routing-dinamico-in-breve}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Dentro un'organizzazione} (IGP): OSPF calcola i percorsi più brevi conoscendo la mappa completa della rete; RIP, ormai obsoleto, si basa sul numero di salti.
+\item
+  \textbf{Tra organizzazioni su Internet}: BGP. Ogni sistema autonomo annuncia i prefissi che possiede; un annuncio falso (BGP hijacking) può dirottare il traffico di interi servizi, \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} compresi.
+\item
+  Per un SOC conta anche il caso più piccolo: una rotta inattesa su un portatile, come quella installata da \hyperref[sec:attacchi-a-dhcp]{TunnelVision} con l'opzione DHCP 121 (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}), devia il traffico senza che l'utente se ne accorga.
+\end{itemize}

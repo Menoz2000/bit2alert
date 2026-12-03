@@ -1,0 +1,61 @@
+\section{Revoca: CRL, OCSP e certificati a vita breve}\label{sec:revoca-crl-ocsp-e-certificati-a}
+
+Se una chiave privata viene rubata, il certificato va revocato prima che scada. Il difficile è far arrivare la notizia ai client in tempo: è sempre stato il punto debole della \hyperref[sub:la-ca-come-notaio-e-la]{PKI}.
+
+\subsection{Quando si revoca}\phantomsection\label{sub:quando-si-revoca}
+
+\begin{itemize}
+\tightlist
+\item
+  I motivi previsti dallo standard includono keyCompromise (chiave compromessa), cACompromise, affiliationChanged, superseded (sostituito) e cessationOfOperation (servizio chiuso).
+\item
+  Per le CA pubbliche le regole sono strette: in caso di chiave compromessa la revoca va fatta entro 24 ore, negli altri casi entro 5 giorni.
+\item
+  Nella \hyperref[sub:firma-digitale-qualificata-ed-eidas]{firma digitale} esiste anche la \textbf{sospensione}: il certificato è temporaneamente non valido e può essere riattivato.
+\end{itemize}
+
+\subsection{CRL (Certificate Revocation List)}\phantomsection\label{sub:crl-certificate-revocation-list}
+
+\begin{itemize}
+\tightlist
+\item
+  È una lista firmata dalla CA con i numeri di serie revocati, la data e il motivo. Si scarica dall'URL indicato in CRL Distribution Points e ha una data di prossimo aggiornamento (nextUpdate).
+\item
+  \textbf{Pro}: semplice, si può mettere in cache, non rivela alla CA quale sito stai visitando.
+\item
+  \textbf{Contro}: può diventare grande, e tra un aggiornamento e l'altro una revoca resta invisibile.
+\item
+  Si legge con \texttt{openssl\ crl\ -in\ int1.crl\ -inform\ der\ -noout\ -text}.
+\end{itemize}
+
+\subsection{OCSP (Online Certificate Status Protocol)}\phantomsection\label{sub:ocsp-online-certificate-status-protocol}
+
+\begin{itemize}
+\tightlist
+\item
+  Il client chiede alla CA ``il certificato con questo numero di serie è valido?'' e riceve una risposta firmata: good, revoked o unknown (RFC 6960).
+\item
+  \textbf{Problemi}: la CA vede quali siti visiti, ogni connessione aspetta una risposta in più, e se il servizio non risponde il browser accetta comunque il certificato (\emph{soft-fail}). Un attaccante che blocca OCSP rende quindi inutile il controllo.
+\item
+  \textbf{OCSP stapling}: è il server ad allegare all'handshake una risposta OCSP recente, firmata dalla CA. Risolve privacy e lentezza, ma l'opzione che lo rendeva obbligatorio (Must-Staple) non ha mai avuto un vero supporto dai browser.
+\item
+  \textbf{La tendenza}: nel 2023 il CA/Browser Forum ha reso facoltativo OCSP e obbligatorie le \hyperref[sub:crl-certificate-revocation-list]{CRL} (\href{https://www.feistyduck.com/newsletter/issue_121_the_slow_death_of_ocsp}{Feisty Duck}). Let's Encrypt ha tolto gli indirizzi OCSP dai certificati il 7 maggio 2025 e ha spento il servizio il 6 agosto 2025: oggi pubblica solo CRL (\href{https://letsencrypt.org/2025/08/06/ocsp-service-has-reached-end-of-life.html}{Let's Encrypt}).
+\end{itemize}
+
+\subsection{Che cosa fanno davvero i browser}\phantomsection\label{sub:che-cosa-fanno-davvero-i-browser}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Chrome} usa le CRLSets: un elenco compatto delle revoche più importanti, distribuito con gli aggiornamenti del browser.
+\item
+  \textbf{Firefox} usa CRLite: una struttura compressa che contiene tutte le revoche dei certificati pubblici, scaricata periodicamente.
+\item
+  In entrambi i casi il controllo avviene in locale, senza chiedere nulla alla CA durante la navigazione.
+\item
+  \textbf{Certificati a vita breve}: un certificato da 6 giorni scade prima che una revoca riesca a diffondersi. Per questo i certificati brevi di Let's Encrypt non contengono nemmeno indirizzi di revoca: la scadenza fa da revoca.
+\end{itemize}
+
+\subsection{La revoca nella firma digitale}\phantomsection\label{sub:la-revoca-nella-firma-digitale}
+
+Per un documento firmato conta se il certificato era valido \textbf{nel momento della firma}. Per dimostrarlo si usa la \textbf{marca temporale}, una firma di un'autorità di marcatura (TSA) che attesta data e ora. Un documento firmato e marcato resta verificabile anche dopo la scadenza o la revoca del certificato.

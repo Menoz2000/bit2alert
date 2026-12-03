@@ -1,0 +1,128 @@
+\section{Ottenere un certificato: CSR, validazione e ACME}\label{sec:ottenere-un-certificato-csr-validazione-e}
+
+Per avere un certificato si genera una coppia di chiavi, si invia alla CA una richiesta firmata (\hyperref[sub:la-csr]{CSR}) e si dimostra di controllare il dominio. Oggi quasi sempre lo fa un programma, con il protocollo \hyperref[sub:acme-passo-per-passo-rfc-8555]{ACME}.
+
+\subsection{La CSR}\phantomsection\label{sub:la-csr}
+
+\begin{codice}
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout www.example.com.key -out www.example.com.csr \
+  -subj "/CN=www.example.com" \
+  -addext "subjectAltName=DNS:www.example.com,DNS:example.com"
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  La CSR (formato PKCS\#10) contiene la chiave pubblica e i nomi richiesti, ed è firmata con la chiave privata. Dimostra così che il richiedente possiede la chiave, che non lascia mai il server.
+\item
+  Non dimostra nulla sul nome. Chiunque può generare una CSR per qualunque nome, per esempio www.example.org: è la CA che deve verificare.
+\end{itemize}
+
+\subsection{Tre livelli di validazione}\phantomsection\label{sub:tre-livelli-di-validazione}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa verifica la CA
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tempi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove si usa
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+DV (Domain Validation) & Solo il controllo del dominio & Minuti, in automatico & La grande maggioranza dei siti \\
+OV (Organization Validation) & Anche l'esistenza dell'organizzazione & Giorni & Siti aziendali \\
+EV (Extended Validation) & Verifiche legali più approfondite & Giorni o settimane & Banche e grandi aziende; dal 2019 i browser non mostrano più la barra verde \\
+\end{longtable}
+
+Il lucchetto dice solo che la connessione è cifrata verso chi controlla quel dominio, non che il sito sia affidabile. I siti di phishing hanno quasi tutti un certificato DV valido.
+
+\subsection{ACME passo per passo (RFC 8555)}\phantomsection\label{sub:acme-passo-per-passo-rfc-8555}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/16-acme}
+  \caption{Emissione con ACME: 7 passaggi}
+  \label{fig:emissione-con-acme}
+\end{figure}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il client ACME (certbot, acme.sh, lego, Caddy, Traefik, cert-manager su Kubernetes) crea un account e ordina un certificato per uno o più nomi.
+\item
+  La CA risponde con una sfida per ogni nome. Il client ne soddisfa una:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \textbf{HTTP-01}: pubblica un token all'indirizzo http://\textless dominio\textgreater/.well-known/acme-challenge/\textless token\textgreater, sulla porta 80.
+  \item
+    \textbf{DNS-01}: crea un record \hyperref[mod:dns-i-record-e-il-file]{TXT} \texttt{\_acme-challenge.\textless{}dominio\textgreater{}} (\modref{mod:dns-i-record-e-il-file}{mod:dns-i-record-e-il-file}). È l'unico metodo valido per i certificati jolly.
+  \item
+    \textbf{TLS-ALPN-01}: risponde sulla porta 443 con un certificato speciale.
+  \end{itemize}
+\item
+  La CA verifica il token da più punti della rete, per rendere difficile ingannarla con un dirottamento \hyperref[sub:il-routing-dinamico-in-breve]{BGP} o \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, e controlla i record \hyperref[sub:caa-chi-puo-emettere-certificati-per]{CAA}.
+\item
+  Il client invia la CSR.
+\item
+  La CA registra un precertificato nei log di \hyperref[sec:certificate-transparency]{Certificate Transparency} e riceve le prove di registrazione (\hyperref[sub:come-funziona]{SCT}).
+\item
+  La CA emette il certificato con gli SCT incorporati. Il client lo installa e pianifica il rinnovo; con ACME Renewal Information (ARI) è la CA stessa a suggerire quando rinnovare.
+\end{enumerate}
+
+\subsection{CAA: chi può emettere certificati per il mio dominio (RFC 8659)}\phantomsection\label{sub:caa-chi-puo-emettere-certificati-per}
+
+\begin{codice}
+example.com.  IN CAA 0 issue "letsencrypt.org"
+example.com.  IN CAA 0 issuewild ";"
+example.com.  IN CAA 0 iodef "mailto:security@example.com"
+\end{codice}
+
+La prima riga autorizza solo Let's Encrypt, la seconda vieta i certificati jolly a chiunque, la terza indica dove segnalare le richieste rifiutate. Dal 2017 le CA devono controllare il CAA prima di emettere. È un'altra protezione che vive nel DNS (\modref{mod:dns-i-record-e-il-file}{mod:dns-i-record-e-il-file}).
+
+\subsection{Quanto può durare un certificato}\phantomsection\label{sub:quanto-puo-durare-un-certificato}
+
+Con il ballot SC-081v3, approvato nell'aprile 2025, il CA/Browser Forum ha fissato una riduzione a tappe della durata massima e del tempo per cui la verifica del dominio può essere riusata (\href{https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/}{CA/Browser Forum}, \href{https://knowledge.digicert.com/alerts/public-tls-certificates-199-day-validity}{DigiCert}):
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4200}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Certificati emessi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Durata massima
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Riuso della verifica del dominio
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Fino al 14 marzo 2026 & 398 giorni & 398 giorni \\
+Dal 15 marzo 2026 (in vigore oggi) & 200 giorni & 200 giorni \\
+Dal 15 marzo 2027 & 100 giorni & 100 giorni \\
+Dal 15 marzo 2029 & 47 giorni & 10 giorni \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  Let's Encrypt emette certificati da 90 giorni e, da gennaio 2026, anche certificati opzionali da 160 ore, poco più di sei giorni, oltre a certificati per indirizzi IP (\href{https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability}{Let's Encrypt}).
+\item
+  La conseguenza pratica: il rinnovo deve essere automatico. I siti fermi per un certificato scaduto sono un incidente classico, anche in grandi aziende.
+\end{itemize}

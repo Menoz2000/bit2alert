@@ -1,0 +1,63 @@
+\section{Il problema: a chi appartiene questa chiave pubblica?}\label{sec:il-problema-a-chi-appartiene-questa}
+
+La crittografia asimmetrica risolve lo scambio delle chiavi ma ne apre un altro. Se ricevo una chiave pubblica, come faccio a sapere che è davvero del sito o della persona che dichiara di essere?
+
+\subsection{Ripasso: la firma digitale in tre passi}\phantomsection\label{sub:ripasso-la-firma-digitale-in-tre}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il mittente calcola l'hash del messaggio, per esempio con SHA-256.
+\item
+  Firma l'hash con la propria chiave privata (RSA, ECDSA o Ed25519).
+\item
+  Chi riceve ricalcola l'hash e verifica la firma con la chiave pubblica del mittente. Se tutto torna ha tre garanzie: integrità (il messaggio non è cambiato), autenticità (l'ha firmato chi possiede quella chiave privata) e non ripudio (il firmatario non può negarlo).
+\end{enumerate}
+
+Nei materiali didattici la firma è spesso descritta come ``cifrare il digest con la chiave privata'': è corretto per RSA da manuale, ma con ECDSA ed Ed25519 non c'è nessuna cifratura. Meglio dire semplicemente ``firmare''.
+
+\subsection{Il man-in-the-middle sulle chiavi}\phantomsection\label{sub:il-man-in-the-middle-sulle}
+
+Senza un modo per autenticare le chiavi, un attaccante in mezzo sostituisce la chiave pubblica del server con la propria. Il client cifra e verifica con la chiave dell'attaccante, che legge tutto e lo inoltra al server vero. La cifratura da sola non basta: si cifra benissimo, ma verso la persona sbagliata.
+
+\subsection{Quattro modi per fidarsi di una chiave}\phantomsection\label{sub:quattro-modi-per-fidarsi-di-una}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2424}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2727}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2727}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2121}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Modello
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come funziona
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove lo trovi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Limite
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+TOFU (trust on first use) & Ci si fida al primo contatto, si memorizza la chiave e si avvisa se cambia & SSH, con il file known\_hosts & Il primo contatto resta vulnerabile \\
+Canale esterno & Si confronta l'impronta (fingerprint) della chiave usando un altro canale & Numeri di sicurezza di Signal, verifica manuale degli host SSH & Non scala \\
+Web of trust & Gli utenti firmano a vicenda le chiavi che conoscono & PGP e GPG & Complesso, oggi poco usato \\
+\hyperref[sub:la-ca-come-notaio-e-la]{PKI} con \hyperref[sub:la-ca-come-notaio-e-la]{Certification Authority} & Un'autorità fidata firma un certificato che lega identità e chiave & \hyperref[sec:http-in-breve]{HTTPS}, \hyperref[sub:firma-digitale-qualificata-ed-eidas]{firma digitale}, \hyperref[sec:vpn-e-tunnel]{VPN}, firma del codice & Tutto dipende da quanto sono affidabili le CA \\
+\end{longtable}
+
+Esiste anche \textbf{DANE}, che usa \hyperref[sec:come-funziona-dnssec]{DNSSEC} (\modref{mod:dnssec-e-dns-cifrato}{mod:dnssec-e-dns-cifrato}): un record TLSA pubblica nel \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} l'impronta del certificato giusto per un servizio. È diffuso nella posta tra server, quasi assente nei browser.
+
+\subsection{La CA come notaio, e la PKI intorno a lei}\phantomsection\label{sub:la-ca-come-notaio-e-la}
+
+\begin{itemize}
+\tightlist
+\item
+  Una \textbf{Certification Authority} verifica l'identità di chi chiede il certificato e poi firma, con la propria chiave privata, il legame tra quell'identità e una chiave pubblica. Per questo viene spesso chiamata ``il notaio del Web''.
+\item
+  La \textbf{PKI} (Public Key Infrastructure) è tutto il sistema: le CA, le Registration Authority che verificano le identità, le regole scritte (Certificate Policy e Certification Practice Statement), la pubblicazione delle revoche, gli audit indipendenti (WebTrust, ETSI) e i \hyperref[sub:i-trust-store]{trust store} dei client.
+\item
+  Per il Web decidono i \textbf{root program} dei browser e dei sistemi operativi (Mozilla, Google Chrome, Apple, Microsoft): sono loro a scegliere quali CA includere. Le regole comuni, come le durate massime e i metodi di verifica, sono i Baseline Requirements del \textbf{CA/Browser Forum}.
+\end{itemize}

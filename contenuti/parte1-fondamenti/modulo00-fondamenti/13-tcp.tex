@@ -1,0 +1,191 @@
+\section{TCP: connessione, affidabilità e chiusura}\label{sec:tcp-connessione-affidabilita-e-chiusura}
+
+TCP trasforma la consegna incerta di IP in un flusso di byte affidabile e ordinato tra due processi. Apre una connessione con tre messaggi, numera ogni byte, conferma ciò che riceve e ritrasmette ciò che si perde.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/07-connessione-tcp}
+  \caption{Connessione TCP completa: 9 segmenti, stati ai lati}
+  \label{fig:connessione-tcp-completa}
+\end{figure}
+
+Ogni ack vale il numero ricevuto più i byte arrivati; SYN e FIN contano come un byte. Ai lati, lo stato in cui entra ciascuna parte.
+
+\subsection{L'intestazione (20 byte senza opzioni)}\phantomsection\label{sub:l-intestazione-20-byte-senza-opzioni}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2700}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bit
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Source Port, Destination Port & 16 + 16 & Le due porte \\
+Sequence Number & 32 & Numero del primo byte di dati contenuto nel segmento; nel SYN è il numero iniziale (ISN) \\
+Acknowledgment Number & 32 & Il prossimo byte che mi aspetto da te; valido solo con il flag ACK \\
+Data Offset & 4 & Lunghezza dell'intestazione in parole da 32 bit: 5 significa 20 byte \\
+Reserved & 4 & Riservati, a zero \\
+Flags & 8 & CWR, ECE, URG, ACK, PSH, RST, SYN, FIN \\
+Window & 16 & Quanti byte posso ancora ricevere: è il controllo di flusso \\
+Checksum & 16 & Come in \hyperref[sec:udp-campo-per-campo]{UDP}, con la pseudo-intestazione (protocollo 6) \\
+Urgent Pointer & 16 & Indica dati urgenti; quasi mai usato \\
+Options & variabile & \hyperref[sub:il-trasferimento-dei-dati]{MSS}, Window Scale, SACK, Timestamps \\
+\end{longtable}
+
+\subsection{I flag}\phantomsection\label{sub:i-flag}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{SYN}: apre la connessione e sincronizza i numeri di sequenza.
+\item
+  \textbf{ACK}: il campo Acknowledgment è valido. Dopo il primo SYN è acceso in tutti i segmenti.
+\item
+  \textbf{FIN}: ``non ho altri dati da inviare''.
+\item
+  \textbf{RST}: chiusura immediata, oppure ``qui non c'è nessuno in ascolto''.
+\item
+  \textbf{PSH}: consegna subito i dati all'applicazione. \textbf{URG}: dati urgenti.
+\item
+  \textbf{ECE} e \textbf{CWR}: notifica esplicita di congestione (ECN).
+\end{itemize}
+
+\subsection{L'apertura: three-way handshake}\phantomsection\label{sub:l-apertura-three-way-handshake}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il client invia un \textbf{SYN} con un numero di sequenza iniziale casuale, per esempio seq = 1000, e le proprie opzioni (MSS 1460, Window Scale, SACK).
+\item
+  Il server risponde \textbf{SYN+ACK} con il proprio numero iniziale, seq = 5000, e ack = 1001.
+\item
+  Il client conferma con un \textbf{ACK}: seq = 1001, ack = 5001. La connessione è aperta (ESTABLISHED).
+\end{enumerate}
+
+\begin{itemize}
+\tightlist
+\item
+  Il numero iniziale è casuale per impedire di indovinarlo: il dirottamento di sessioni prevedendo i numeri di sequenza è un attacco storico (Mitnick, 1994).
+\item
+  SYN e FIN consumano un numero di sequenza ciascuno, anche se non portano dati.
+\item
+  Wireshark mostra di default numeri \emph{relativi}, che partono da 0 per comodità.
+\item
+  Sul server, un SYN arrivato finisce nella coda delle connessioni a metà; dopo l'ACK finale passa nella coda da cui \texttt{accept()} lo preleva (\secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}).
+\end{itemize}
+
+\subsection{Il trasferimento dei dati}\phantomsection\label{sub:il-trasferimento-dei-dati}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Numerazione}: ogni byte ha un numero. L'ack indica il prossimo byte atteso ed è cumulativo: conferma tutto ciò che c'è prima. Se il client invia 100 byte con seq = 1001 (byte da 1001 a 1100), il server risponde con ack = 1101.
+\item
+  \textbf{MSS}: la quantità massima di dati per segmento, dichiarata nel SYN. Su \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} con \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} è 1460. Se lungo il percorso la \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} è più piccola, per esempio 1492 con PPPoE, il router riduce l'MSS annunciato a 1452 (\emph{MSS clamping}).
+\item
+  \textbf{Controllo di flusso}: chi riceve annuncia nel campo Window quanto spazio libero ha nel buffer, e chi invia non può superarlo senza conferme. Una finestra a zero ferma il mittente. L'opzione Window Scale moltiplica il valore per gestire finestre oltre i 64 KB.
+\item
+  \textbf{Ritrasmissione}: se una conferma non arriva entro un timeout (RTO, calcolato sul tempo di andata e ritorno misurato), il segmento viene rispedito. Con il \emph{fast retransmit}, tre ACK duplicati bastano a ritrasmettere senza aspettare. Con \textbf{SACK} il ricevente dice esattamente quali blocchi ha già.
+\item
+  \textbf{Controllo di congestione}: protegge la rete, non il ricevente. Il mittente usa una finestra di congestione (cwnd) che parte da circa 10 segmenti e raddoppia a ogni RTT (\emph{slow start}), poi cresce piano (\emph{congestion avoidance}) e si riduce quando rileva perdite. Gli algoritmi più diffusi sono CUBIC, il default di Linux e delle versioni recenti di Windows, e BBR di Google. Si può inviare al massimo il minimo tra finestra del ricevente e cwnd.
+\end{itemize}
+
+\subsection{La chiusura}\phantomsection\label{sub:la-chiusura}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Chiusura ordinata}: chi ha finito invia FIN, l'altro conferma con ACK e può continuare a inviare dati (half-close). Quando ha finito anche lui, invia il suo FIN e riceve l'ultimo ACK. Spesso ACK e FIN viaggiano insieme, e i segmenti diventano tre.
+\item
+  \textbf{TIME\_WAIT}: chi chiude per primo resta in attesa per due volte la vita massima di un segmento (2 × MSL; su Linux 60 secondi). Serve ad assorbire pacchetti in ritardo e a rispedire l'ultimo ACK se si perde. Tanti TIME\_WAIT su un server molto usato sono normali.
+\item
+  \textbf{Chiusura brusca con RST}: la connessione viene abbattuta senza conferme. Un RST arriva anche in risposta a un SYN verso una porta senza nessuno in ascolto: è il ``Connection refused''.
+\end{itemize}
+
+\subsection{Gli stati di una connessione}\phantomsection\label{sub:gli-stati-di-una-connessione}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3800}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Stato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Quando insospettirsi
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+LISTEN & Il server aspetta connessioni & Porta in ascolto che non dovrebbe esserci \\
+SYN\_SENT & Il client ha inviato il SYN e aspetta & Tanti SYN\_SENT verso molte destinazioni: un host che fa scansioni \\
+SYN\_RECV & Il server ha risposto SYN+ACK e aspetta l'ultimo ACK & Centinaia di SYN\_RECV: possibile \hyperref[sub:tcp-e-sicurezza-che-cosa-vedi]{SYN flood} \\
+ESTABLISHED & Connessione aperta & Connessioni lunghe verso destinazioni insolite \\
+FIN\_WAIT\_1, FIN\_WAIT\_2 & Ha inviato il FIN e aspetta conferma e FIN dell'altro & \\
+CLOSE\_WAIT & L'altro ha chiuso, l'applicazione locale non ancora & Tanti CLOSE\_WAIT: un'applicazione che non chiude i \hyperref[sub:socket-e-quintupla]{socket} \\
+LAST\_ACK & Ha inviato il proprio FIN dopo CLOSE\_WAIT e aspetta l'ultimo ACK & \\
+TIME\_WAIT & Attesa finale di chi ha chiuso per primo & \\
+CLOSED & Nessuna connessione & \\
+\end{longtable}
+
+\subsection{TCP e sicurezza: che cosa vedi in un SOC}\phantomsection\label{sub:tcp-e-sicurezza-che-cosa-vedi}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{SYN flood}: migliaia di SYN con mittenti falsificati riempiono la coda delle connessioni a metà, e quelle vere non entrano più. La difesa principale sono i \textbf{SYN cookie}: il server codifica lo stato nel proprio numero di sequenza iniziale e non occupa memoria finché l'ACK non arriva (su Linux \texttt{net.ipv4.tcp\_syncookies\ =\ 1}).
+\item
+  \textbf{Riconoscere le scansioni}:
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1400}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tecnica
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa invia
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Porta aperta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Porta chiusa
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Porta filtrata
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+SYN scan (\texttt{nmap\ -sS}) & Un SYN & SYN+ACK, poi lo scanner invia RST & RST & Nessuna risposta o \hyperref[sec:icmp-ping-e-traceroute]{ICMP} unreachable \\
+Connect scan (\texttt{nmap\ -sT}) & Un handshake completo & Connessione aperta e subito chiusa & RST & Nessuna risposta \\
+NULL, FIN, Xmas & Segmenti con flag anomali & Nessuna risposta & RST & Nessuna risposta \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  Nei log una scansione si riconosce da una sola sorgente verso molte porte o molti host, tanti RST e connessioni brevissime.
+\item
+  \textbf{RST injection}: un RST falsificato può abbattere una connessione altrui. Lo usano alcuni sistemi di censura e alcuni \hyperref[sub:che-cosa-guarda-un-firewall]{IPS} per bloccare il traffico.
+\item
+  \textbf{Dirottamento di sessione}: richiede di indovinare i numeri di sequenza, quindi oggi è difficile; la cifratura con \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} protegge comunque il contenuto.
+\end{itemize}
+
+Nel \modref{mod:laboratorio-pratico}{mod:laboratorio-pratico} trovi un esercizio guidato: avvii il server Python della \secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing} e guardi con tcpdump l'handshake, i dati, la chiusura e il RST di una porta chiusa.

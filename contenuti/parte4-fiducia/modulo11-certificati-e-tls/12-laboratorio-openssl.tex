@@ -1,0 +1,109 @@
+\section{Laboratorio con openssl}\label{sec:laboratorio-con-openssl}
+
+Con openssl puoi leggere il certificato di qualunque sito, verificare una catena e creare una piccola CA tua per vedere ogni passaggio dall'interno. I comandi sono stati provati con OpenSSL 3.
+
+\subsection{1. Leggere il certificato di un sito}\phantomsection\label{sub:1-leggere-il-certificato-di-un}
+
+\begin{codice}
+openssl s_client -connect www.example.com:443 -servername www.example.com -showcerts </dev/null
+
+openssl s_client -connect www.example.com:443 -servername www.example.com </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  Le righe \texttt{depth} partono da 0 (la foglia) e salgono verso la root. In ``Certificate chain'' ogni certificato ha un \texttt{s:} (subject) e un \texttt{i:} (issuer): l'issuer di uno è il subject del successivo.
+\item
+  Alla fine cerca \texttt{Verify\ return\ code:\ 0\ (ok)}.
+\item
+  \texttt{-servername} invia l'\hyperref[sec:il-certificato-dentro-tls-1-3]{SNI}: senza, molti server rispondono con un certificato predefinito diverso.
+\end{itemize}
+
+\subsection{2. Leggere e verificare file}\phantomsection\label{sub:2-leggere-e-verificare-file}
+
+\begin{codice}
+openssl x509 -in cert.pem -noout -text
+openssl x509 -in cert.pem -noout -fingerprint -sha256
+openssl verify -CAfile root.pem -untrusted intermedia.pem cert.pem
+\end{codice}
+
+\subsection{3. Una CA tutta tua}\phantomsection\label{sub:3-una-ca-tutta-tua}
+
+La root, con chiave P-384 e certificato \hyperref[sub:certificati-autofirmati]{autofirmato} valido 10 anni:
+
+\begin{codice}
+openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
+  -keyout ca.key -out ca.crt -days 3650 -subj "/CN=Lab Root CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+\end{codice}
+
+La chiave e la \hyperref[sub:la-csr]{CSR} del server:
+
+\begin{codice}
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout server.key -out server.csr -subj "/CN=www.lab.example" \
+  -addext "subjectAltName=DNS:www.lab.example,DNS:lab.example"
+\end{codice}
+
+Le estensioni che la CA metterà nel certificato, in un file server.ext:
+
+\begin{codice}
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:www.lab.example,DNS:lab.example
+\end{codice}
+
+La CA firma la CSR e produce un certificato di 90 giorni; poi si verifica, nome compreso:
+
+\begin{codice}
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out server.crt -days 90 -extfile server.ext
+
+openssl verify -CAfile ca.crt -verify_hostname www.lab.example server.crt
+\end{codice}
+
+Il risultato è \texttt{server.crt:\ OK}. Con \texttt{-verify\_hostname\ evil.example} ottieni invece ``hostname mismatch'': è il controllo del nome del passo 4 della validazione.
+
+\subsection{4. Un server TLS e un client che lo verifica}\phantomsection\label{sub:4-un-server-tls-e-un}
+
+\begin{codice}
+openssl s_server -cert server.crt -key server.key -accept 8443 -www
+
+openssl s_client -connect 127.0.0.1:8443 -servername www.lab.example \
+  -CAfile ca.crt -verify_hostname www.lab.example
+\end{codice}
+
+\begin{itemize}
+\tightlist
+\item
+  Con \texttt{-CAfile\ ca.crt} vedrai \texttt{TLSv1.3} e \texttt{Verify\ return\ code:\ 0\ (ok)}.
+\item
+  Senza, vedrai \texttt{Verify\ return\ code:\ 21\ (unable\ to\ verify\ the\ first\ certificate)}: il client non conosce la tua root. È lo stesso errore che il browser chiama ERR\_CERT\_AUTHORITY\_INVALID.
+\item
+  Su Debian e Ubuntu, se copi ca.crt in /usr/local/share/ca-certificates/ ed esegui \texttt{sudo\ update-ca-certificates}, l'errore sparisce per tutto il sistema. È quello che fa un'azienda con la sua CA interna, e quello che fa un malware con una root falsa.
+\end{itemize}
+
+\subsection{5. Su Windows}\phantomsection\label{sub:5-su-windows}
+
+\begin{codice}
+certutil -dump cert.cer                  # legge il certificato
+certutil -verify -urlfetch cert.cer      # verifica catena e revoca, scaricando AIA e CRL
+certutil -store root                     # root installate nel computer
+Get-ChildItem Cert:\LocalMachine\Root     # lo stesso, in PowerShell
+\end{codice}
+
+\subsection{6. Certificati e TLS in Wireshark}\phantomsection\label{sub:6-certificati-e-tls-in-wireshark}
+
+\begin{itemize}
+\tightlist
+\item
+  In una cattura \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS 1.2} il certificato è visibile: filtra con \texttt{tls.handshake.type\ ==\ 11} (il messaggio Certificate). In TLS 1.3 è cifrato.
+\item
+  Per filtrare per nome del sito: \texttt{tls.handshake.extensions\_server\_name\ ==\ "www.example.com"}.
+\item
+  Per decifrare il tuo traffico in laboratorio: imposta la variabile d'ambiente \texttt{SSLKEYLOGFILE} (per esempio C:\textbackslash temp\textbackslash keys.log) prima di avviare Chrome o Firefox. Poi in Wireshark indica quel file in Preferenze → Protocols → TLS → ``(Pre)-Master-Secret log filename''.
+\end{itemize}

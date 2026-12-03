@@ -1,0 +1,94 @@
+\chapter{Glossario}\label{app:glossario}
+
+Ogni termine in una riga, con il rimando alla sezione che lo approfondisce e la pagina in cui inizia la spiegazione.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.54\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}@{}}
+\toprule
+\textbf{Termine} & \textbf{In breve} & \textbf{Dove} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{802.1X} & Autenticazione del dispositivo prima di aprirgli la porta dello switch o il Wi-Fi & \glosssec{sub:chi-entra-nella-rete-802-1x}{sec:firewall-segmentazione-e-controllo-d-accesso} \\
+\textbf{ACME} & Protocollo con cui un programma ottiene e rinnova i certificati in automatico & \glosssec{sub:acme-passo-per-passo-rfc-8555}{sec:ottenere-un-certificato-csr-validazione-e} \\
+\textbf{APIPA} & Indirizzo 169.254.x.y che Windows si assegna se nessun server DHCP risponde & \glosssec{sec:apipa-quando-nessun-server-risponde}{sec:apipa-quando-nessun-server-risponde} \\
+\textbf{ARP} & Traduce l'IP di un vicino nella stessa rete nel suo indirizzo MAC & \glosssec{sec:arp-e-neighbor-discovery}{sec:arp-e-neighbor-discovery} \\
+\textbf{ARP spoofing} & Risposte ARP false per mettersi in mezzo al traffico & \glosssec{sub:perche-arp-e-fragile-l-arp}{sec:arp-e-neighbor-discovery} \\
+\textbf{AXFR, IXFR} & Trasferimento completo o incrementale di una zona DNS & \glosssec{sec:primario-secondario-e-trasferimenti-di-zona}{sec:primario-secondario-e-trasferimenti-di-zona} \\
+\textbf{BGP} & Protocollo di routing tra le reti che compongono Internet & \glosssec{sub:il-routing-dinamico-in-breve}{sec:gateway-e-routing} \\
+\textbf{CA (Certification Authority)} & Autorità che firma i certificati e garantisce il legame tra chiave e identità & \glosssec{sub:la-ca-come-notaio-e-la}{sec:il-problema-a-chi-appartiene-questa} \\
+\textbf{CAA} & Record DNS che indica quali CA possono emettere certificati per un dominio & \glosssec{sub:caa-chi-puo-emettere-certificati-per}{sec:ottenere-un-certificato-csr-validazione-e} \\
+\textbf{Catena di fiducia} & Sequenza di certificati dalla foglia fino a una root nel trust store & \glosssec{sec:la-catena-di-fiducia-e-i}{sec:la-catena-di-fiducia-e-i} \\
+\textbf{Certificate Transparency} & Registri pubblici di tutti i certificati emessi dalle CA pubbliche & \glosssec{sec:certificate-transparency}{sec:certificate-transparency} \\
+\textbf{CIDR, maschera} & Notazione /p che indica quanti bit dell'indirizzo identificano la rete & \glosssec{sub:maschera-e-notazione-cidr}{sec:subnetting-passo-per-passo} \\
+\textbf{CNAME} & Record che rende un nome alias di un altro & \glosssec{sec:quando-c-e-un-cname}{sec:quando-c-e-un-cname} \\
+\textbf{CRL, OCSP} & Liste e servizi per sapere se un certificato è stato revocato & \glosssec{sec:revoca-crl-ocsp-e-certificati-a}{sec:revoca-crl-ocsp-e-certificati-a} \\
+\textbf{CSR} & Richiesta di certificato firmata con la chiave privata del richiedente & \glosssec{sub:la-csr}{sec:ottenere-un-certificato-csr-validazione-e} \\
+\textbf{DGA} & Algoritmo con cui un malware genera migliaia di nomi di dominio & \glosssec{sec:attacchi-che-passano-dal-dns}{sec:attacchi-che-passano-dal-dns} \\
+\textbf{DHCP} & Protocollo che assegna indirizzo e parametri di rete a un host & \glossmod{mod:dhcp-il-problema-e-gli-attori}{mod:dhcp-il-problema-e-gli-attori} \\
+\textbf{DHCP relay} & Apparato che inoltra i messaggi DHCP verso un server in un'altra rete & \glosssec{sec:il-relay-agent-dhcp-oltre-la}{sec:il-relay-agent-dhcp-oltre-la} \\
+\textbf{DHCP snooping} & Funzione dello switch che accetta risposte DHCP solo dalle porte fidate & \glosssec{sec:attacchi-a-dhcp}{sec:attacchi-a-dhcp} \\
+\textbf{DHCPv6, SLAAC} & I due modi di configurare un host IPv6 & \glosssec{sec:ipv6-slaac-e-dhcpv6}{sec:ipv6-slaac-e-dhcpv6} \\
+\textbf{DMZ} & Rete intermedia per i servizi esposti a Internet & \glosssec{sub:dmz-e-segmentazione}{sec:firewall-segmentazione-e-controllo-d-accesso} \\
+\textbf{DNS} & Database distribuito e gerarchico che traduce i nomi in indirizzi e altri dati & \glossmod{mod:dns-lo-spazio-dei-nomi-e}{mod:dns-lo-spazio-dei-nomi-e} \\
+\textbf{DNS cifrato (DoT, DoH, DoQ)} & Il DNS dentro TLS, HTTPS o QUIC, per renderlo riservato & \glosssec{sec:dns-cifrato}{sec:dns-cifrato} \\
+\textbf{DNS inverso} & Dall'IP al nome, con i record PTR & \glosssec{sec:dns-inverso-da-ip-a-nome}{sec:dns-inverso-da-ip-a-nome} \\
+\textbf{DNSSEC} & Firme digitali sui record DNS, verificate lungo una catena di fiducia & \glosssec{sec:come-funziona-dnssec}{sec:come-funziona-dnssec} \\
+\textbf{DORA} & Discover, Offer, Request, Ack: lo scambio che assegna un indirizzo & \glossmod{mod:dhcp-lo-scambio-dora-pacchetto-per}{mod:dhcp-lo-scambio-dora-pacchetto-per} \\
+\textbf{EDNS(0)} & Estensione che permette risposte DNS su UDP oltre i 512 byte & \glosssec{sec:udp-tcp-ed-edns}{sec:udp-tcp-ed-edns} \\
+\textbf{Ethernet, frame} & Il formato dei dati a livello 2 nella rete locale & \glosssec{sub:il-frame-ethernet-ii}{sec:livello-fisico-e-collegamento-ethernet-mac} \\
+\textbf{Firewall} & Apparato o software che lascia passare solo il traffico previsto dalle regole & \glosssec{sec:firewall-segmentazione-e-controllo-d-accesso}{sec:firewall-segmentazione-e-controllo-d-accesso} \\
+\textbf{FQDN} & Nome di dominio completo, fino alla radice & \glosssec{sec:l-albero-dei-nomi}{sec:l-albero-dei-nomi} \\
+\textbf{Gateway} & Il router a cui un host consegna tutto ciò che non è nella sua rete & \glosssec{sec:gateway-e-routing}{sec:gateway-e-routing} \\
+\textbf{Glue record} & Indirizzo di un nameserver fornito dalla zona padre per evitare un circolo & \glosssec{sec:dominio-zona-delega}{sec:dominio-zona-delega} \\
+\textbf{HTTP, HTTPS} & Il protocollo del Web, in chiaro o dentro TLS & \glosssec{sec:http-in-breve}{sec:http-in-breve} \\
+\textbf{ICMP} & Messaggi di errore e diagnostica di IP, usati da ping e traceroute & \glosssec{sec:icmp-ping-e-traceroute}{sec:icmp-ping-e-traceroute} \\
+\textbf{Incapsulamento} & Ogni livello avvolge i dati di quello superiore con la propria intestazione & \glosssec{sec:incapsulamento-e-decapsulamento}{sec:incapsulamento-e-decapsulamento} \\
+\textbf{IPsec} & Famiglia di protocolli per cifrare il traffico a livello 3, base di molte VPN & \glosssec{sub:i-protocolli}{sec:vpn-e-tunnel} \\
+\textbf{IPv4} & Il protocollo di rete con indirizzi a 32 bit & \glosssec{sec:ipv4-indirizzi-e-intestazione}{sec:ipv4-indirizzi-e-intestazione} \\
+\textbf{IPv6} & Il protocollo di rete con indirizzi a 128 bit & \glosssec{sec:ipv6-in-breve}{sec:ipv6-in-breve} \\
+\textbf{Lease, T1 e T2} & Il prestito a tempo di un indirizzo DHCP e i momenti del rinnovo & \glosssec{sec:i-tempi-del-lease-con-un}{sec:i-tempi-del-lease-con-un} \\
+\textbf{LLMNR, mDNS, NetBIOS} & Risoluzione dei nomi in multicast o broadcast sulla rete locale & \glosssec{sec:quando-il-dns-non-basta-hosts}{sec:quando-il-dns-non-basta-hosts} \\
+\textbf{Longest prefix match} & Tra più rotte valide vince quella con il prefisso più lungo & \glosssec{sub:la-regola-del-prefisso-piu-lungo}{sec:gateway-e-routing} \\
+\textbf{MAC} & Indirizzo di 48 bit di una scheda di rete & \glosssec{sub:l-indirizzo-mac}{sec:livello-fisico-e-collegamento-ethernet-mac} \\
+\textbf{MTU, MSS} & Il carico massimo di un frame; i dati massimi in un segmento TCP & \glosssec{sub:quanto-pesano-le-intestazioni-mtu-e}{sec:incapsulamento-e-decapsulamento} \\
+\textbf{mTLS} & TLS in cui si autenticano con un certificato sia il server sia il client & \glosssec{sub:il-tls-reciproco-mtls}{sec:il-certificato-dentro-tls-1-3} \\
+\textbf{MX, SPF, DKIM, DMARC} & I record DNS che servono a consegnare la posta e a proteggerla dalle falsificazioni & \glosssec{sec:il-dns-e-la-posta-mx}{sec:il-dns-e-la-posta-mx} \\
+\textbf{NAT, PAT} & Traduzione di indirizzi e porte per uscire con un IP pubblico condiviso & \glosssec{sec:nat-e-pat}{sec:nat-e-pat} \\
+\textbf{Neighbor Discovery} & L'equivalente di ARP in IPv6, basato su ICMPv6 & \glosssec{sub:ipv6-neighbor-discovery-al-posto-di}{sec:arp-e-neighbor-discovery} \\
+\textbf{NXDOMAIN, RCODE} & Il codice di esito di una risposta DNS & \glosssec{sec:codici-di-risposta}{sec:codici-di-risposta} \\
+\textbf{Opzioni DHCP} & I parametri consegnati insieme all'indirizzo & \glosssec{sec:le-opzioni-da-conoscere}{sec:le-opzioni-da-conoscere} \\
+\textbf{OSI, TCP/IP} & I due modelli a livelli delle reti & \glosssec{sec:modelli-a-livelli-osi-e-tcp}{sec:modelli-a-livelli-osi-e-tcp} \\
+\textbf{Passive DNS} & Archivio storico delle risoluzioni DNS osservate & \glosssec{sub:indagare-passive-dns-whois-e-rdap}{sec:difendere-e-indagare-con-il-dns} \\
+\textbf{PKI} & L'insieme di CA, regole, revoche e trust store & \glosssec{sub:la-ca-come-notaio-e-la}{sec:il-problema-a-chi-appartiene-questa} \\
+\textbf{Porta, socket} & Il numero che individua un processo; l'estremo di una comunicazione & \glosssec{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing} \\
+\textbf{Proxy, reverse proxy, CDN} & Intermediari HTTP davanti ai client o davanti ai server & \glosssec{sub:proxy-reverse-proxy-e-cdn}{sec:http-in-breve} \\
+\textbf{QUIC} & Trasporto cifrato su UDP, base di HTTP/3 & \glosssec{sub:una-nota-su-quic}{sec:trasporto-porte-socket-e-multiplexing} \\
+\textbf{Resolver ricorsivo, stub} & Chi fa la ricerca completa per i client; la libreria che gliela chiede & \glosssec{sec:gli-attori-2}{sec:gli-attori-2} \\
+\textbf{Root server} & I server in cima all'albero DNS, che conoscono i TLD & \glosssec{sec:gli-attori-2}{sec:gli-attori-2} \\
+\textbf{RPZ, sinkhole} & Modi di riscrivere sul resolver le risposte per i domini malevoli & \glosssec{sub:bloccare-sinkhole-rpz-e-dns-protettivo}{sec:difendere-e-indagare-con-il-dns} \\
+\textbf{SNI} & Il nome del sito inviato in chiaro nel ClientHello di TLS & \glosssec{sec:il-certificato-dentro-tls-1-3}{sec:il-certificato-dentro-tls-1-3} \\
+\textbf{SOA, file di zona} & Il record con i parametri di una zona; il file che la descrive & \glosssec{sec:un-file-di-zona-d-esempio}{sec:un-file-di-zona-d-esempio} \\
+\textbf{Split-horizon} & Risposte DNS diverse dentro e fuori l'azienda & \glosssec{sec:split-horizon}{sec:split-horizon} \\
+\textbf{Subnetting, VLSM} & Divisione di un blocco di indirizzi in reti più piccole & \glosssec{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo} \\
+\textbf{Switch, tabella CAM} & Apparato di livello 2 che impara su quale porta si trova ogni MAC & \glosssec{sub:come-impara-uno-switch}{sec:livello-fisico-e-collegamento-ethernet-mac} \\
+\textbf{SYN flood} & Attacco che riempie la coda delle connessioni TCP a metà & \glosssec{sub:tcp-e-sicurezza-che-cosa-vedi}{sec:tcp-connessione-affidabilita-e-chiusura} \\
+\textbf{Tabella di routing} & L'elenco delle rotte con cui un host o un router sceglie il passo successivo & \glosssec{sub:la-tabella-di-routing}{sec:gateway-e-routing} \\
+\textbf{TCP} & Trasporto affidabile e ordinato, con connessione & \glosssec{sec:tcp-connessione-affidabilita-e-chiusura}{sec:tcp-connessione-affidabilita-e-chiusura} \\
+\textbf{Three-way handshake} & SYN, SYN+ACK, ACK: l'apertura di una connessione TCP & \glosssec{sub:l-apertura-three-way-handshake}{sec:tcp-connessione-affidabilita-e-chiusura} \\
+\textbf{TLS 1.3} & Il protocollo che cifra e autentica una connessione, con i certificati & \glosssec{sec:il-certificato-dentro-tls-1-3}{sec:il-certificato-dentro-tls-1-3} \\
+\textbf{Traceroute} & Scopre il percorso sfruttando il TTL e i messaggi ICMP & \glosssec{sub:traceroute}{sec:icmp-ping-e-traceroute} \\
+\textbf{Trust store} & L'elenco delle root CA di cui un sistema si fida & \glosssec{sub:i-trust-store}{sec:la-catena-di-fiducia-e-i} \\
+\textbf{TTL (IP)} & Contatore di salti che impedisce ai pacchetti di girare per sempre & \glosssec{sub:il-ttl-protezione-dai-cicli-e}{sec:ipv4-indirizzi-e-intestazione} \\
+\textbf{TTL (DNS)} & Per quanti secondi una risposta può restare in cache & \glosssec{sec:ttl-e-cache}{sec:ttl-e-cache} \\
+\textbf{TunnelVision} & Attacco che usa l'opzione DHCP 121 per far uscire il traffico dalla VPN & \glosssec{sec:attacchi-a-dhcp}{sec:attacchi-a-dhcp} \\
+\textbf{UDP} & Trasporto senza connessione: solo porte e checksum & \glosssec{sec:udp-campo-per-campo}{sec:udp-campo-per-campo} \\
+\textbf{VLAN} & Rete logica separata sullo stesso switch, con il tag 802.1Q & \glosssec{sub:vlan-e-802-1q}{sec:livello-fisico-e-collegamento-ethernet-mac} \\
+\textbf{VPN, WireGuard} & Tunnel cifrati tra sedi o tra un portatile e l'azienda & \glosssec{sec:vpn-e-tunnel}{sec:vpn-e-tunnel} \\
+\textbf{WPAD} & Ricerca automatica della configurazione del proxy, spesso abusata & \glosssec{sec:attacchi-a-dhcp}{sec:attacchi-a-dhcp} \\
+\textbf{X.509} & Il formato standard dei certificati & \glosssec{sec:anatomia-di-un-certificato-x-509}{sec:anatomia-di-un-certificato-x-509} \\
+\textbf{Zeek} & Sensore di rete che scrive log già decodificati per ogni protocollo & \glosssec{sec:leggere-i-log-dns-log-e}{sec:leggere-i-log-dns-log-e} \\
+\textbf{Zona, delega} & La parte dell'albero DNS gestita da un insieme di server; il passaggio di una sua parte a un figlio & \glosssec{sec:dominio-zona-delega}{sec:dominio-zona-delega} \\
+\end{longtable}
+}

@@ -1,0 +1,176 @@
+\chapter{DNS: i record e il file di zona}\label{mod:dns-i-record-e-il-file}
+
+Ogni informazione nel DNS è un record con nome, tipo, classe, \hyperref[sec:ttl-e-cache]{TTL} e dati. Una dozzina di tipi basta per leggere quasi qualunque zona.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1167}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2167}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.3750}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1667}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Codice
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenuto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempio
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Da sapere
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+A & 1 & Indirizzo \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} & \texttt{www\ IN\ A\ 203.0.113.10} & \\
+AAAA & 28 & Indirizzo \hyperref[sec:ipv6-in-breve]{IPv6} & \texttt{www\ IN\ AAAA\ 2001:db8::10} & \\
+\hyperref[sec:quando-c-e-un-cname]{CNAME} & 5 & Alias verso un altro nome & \texttt{shop\ IN\ CNAME\ shops.example.net.} & Non può stare all'apice della zona né convivere con altri record dello stesso nome \\
+NS & 2 & Server \hyperref[sec:gli-attori-2]{autoritativi} della zona & \texttt{@\ IN\ NS\ ns1.example.com.} & Servono anche a \hyperref[sec:dominio-zona-delega]{delegare} le sottozone \\
+\hyperref[sec:un-file-di-zona-d-esempio]{SOA} & 6 & Parametri della zona & Vedi il file d'esempio & Uno solo per zona, all'inizio \\
+\hyperref[sec:il-dns-e-la-posta-mx]{MX} & 15 & Server di posta con priorità: il numero più basso è il preferito & \texttt{@\ IN\ MX\ 10\ mail.example.com.} & Deve puntare a un nome con A o AAAA, non a un CNAME \\
+TXT & 16 & Testo libero & \hyperref[sec:il-dns-e-la-posta-mx]{SPF}, \hyperref[sec:il-dns-e-la-posta-mx]{DKIM}, \hyperref[sec:il-dns-e-la-posta-mx]{DMARC}, verifiche di proprietà del dominio & È anche il canale preferito del \hyperref[sec:attacchi-che-passano-dal-dns]{DNS tunneling} \\
+\hyperref[sec:dns-inverso-da-ip-a-nome]{PTR} & 12 & Nome associato a un IP (\hyperref[sec:dns-inverso-da-ip-a-nome]{DNS inverso}) & \texttt{10.113.0.203.in-addr.arpa.\ IN\ PTR\ www.example.com.} & \\
+SRV & 33 & Servizio: priorità, peso, porta, host & \texttt{\_ldap.\_tcp.dc.\_msdcs.corp.example} & È così che i client Windows trovano i domain controller \\
+\hyperref[sub:caa-chi-puo-emettere-certificati-per]{CAA} & 257 & Quali \hyperref[sub:la-ca-come-notaio-e-la]{autorità di certificazione} possono emettere \hyperref[mod:certificati-certification-authority-e-tls]{certificati} per il dominio & \texttt{@\ IN\ CAA\ 0\ issue\ "letsencrypt.org"} & \\
+SVCB / HTTPS & 64 / 65 & Parametri di connessione: protocolli (\hyperref[sec:il-certificato-dentro-tls-1-3]{ALPN}), IP suggeriti, \hyperref[sub:che-cosa-cambia-per-un-soc]{ECH} & \texttt{@\ IN\ HTTPS\ 1\ .\ alpn="h2,h3"} & RFC 9460, usati dai browser moderni \\
+\hyperref[sec:come-funziona-dnssec]{DNSKEY}, DS, RRSIG, NSEC, NSEC3 & 48, 43, 46, 47, 50 & \hyperref[sec:come-funziona-dnssec]{DNSSEC} & \modref{mod:dnssec-e-dns-cifrato}{mod:dnssec-e-dns-cifrato} & \\
+\end{longtable}
+
+\section{Un file di zona d'esempio (formato BIND)}\label{sec:un-file-di-zona-d-esempio}
+
+\begin{codice}
+$ORIGIN example.com.
+$TTL 3600
+@         IN SOA   ns1.example.com. hostmaster.example.com. (
+                   2026120201 ; serial, nel formato AAAAMMGGnn
+                   7200       ; refresh: ogni quanto il secondario controlla il serial
+                   900        ; retry: dopo quanto riprova se il controllo fallisce
+                   1209600    ; expire: dopo 14 giorni senza contatto il secondario smette di rispondere
+                   300 )      ; TTL delle risposte negative
+          IN NS    ns1.example.com.
+          IN NS    ns2.example.com.
+          IN MX    10 mail.example.com.
+          IN TXT   "v=spf1 mx -all"
+          IN CAA   0 issue "letsencrypt.org"
+ns1       IN A     192.0.2.53
+ns2       IN A     198.51.100.53
+www       IN A     203.0.113.10
+          IN AAAA  2001:db8::10
+mail      IN A     203.0.113.25
+sip       IN A     203.0.113.30
+shop      IN CNAME shops.example.net.
+_dmarc    IN TXT   "v=DMARC1; p=reject; rua=mailto:dmarc@example.com"
+_sip._tcp IN SRV   10 60 5060 sip.example.com.
+\end{codice}
+
+Come si legge:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{@} significa ``l'origine'', cioè example.com.
+\item
+  Un nome senza punto finale viene completato con \$ORIGIN: \texttt{www} diventa \texttt{www.example.com.}.
+\item
+  Una riga senza nome si riferisce al nome della riga precedente: l'AAAA è di www.
+\item
+  Nel SOA, \texttt{hostmaster.example.com.} è un indirizzo email: il primo punto sta per la @.
+\item
+  Ogni modifica alla zona deve far crescere il serial, altrimenti i secondari non la copiano (\modref{mod:dns-cache-trasporto-e-gestione-delle}{mod:dns-cache-trasporto-e-gestione-delle}).
+\end{itemize}
+
+L'errore classico è dimenticare il punto finale. Se scrivi \texttt{MX\ 10\ mail.example.com} senza punto, il nome diventa \texttt{mail.example.com.example.com.} e la posta non arriva più.
+
+\section{DNS inverso: da IP a nome}\label{sec:dns-inverso-da-ip-a-nome}
+
+Per \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} si invertono gli ottetti e si aggiunge in-addr.arpa: 203.0.113.10 diventa \texttt{10.113.0.203.in-addr.arpa.}, con un record PTR verso www.example.com. Si inverte perché nel DNS si va dal generale (a destra) allo specifico (a sinistra), mentre in un indirizzo IP è il contrario.
+
+Per \hyperref[sec:ipv6-in-breve]{IPv6} si usa ip6.arpa e si inverte ogni singola cifra esadecimale. La zona inversa non la gestisce chi possiede il dominio, ma chi possiede il blocco di indirizzi: registro regionale, poi operatore, poi tu se te la delegano.
+
+A cosa serve:
+
+\begin{itemize}
+\tightlist
+\item
+  I server di posta controllano che l'IP del mittente abbia un PTR coerente con il nome.
+\item
+  Nei log di un SOC un PTR aiuta a capire che cosa è un indirizzo.
+\item
+  Si interroga con \texttt{dig\ -x\ 203.0.113.10}.
+\end{itemize}
+
+\section{Il DNS e la posta: MX, SPF, DKIM e DMARC}\label{sec:il-dns-e-la-posta-mx}
+
+La posta elettronica si appoggia al DNS sia per essere consegnata sia per difendersi dalle falsificazioni. SMTP, nato nel 1982, non verifica il mittente: chiunque può scrivere ``From: direzione@example.com''. SPF, DKIM e DMARC, tutti pubblicati come record TXT, rimediano in parte.
+
+\subsection{Come viaggia un messaggio}\phantomsection\label{sub:come-viaggia-un-messaggio}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il server di posta del mittente chiede al DNS i record \textbf{MX} del dominio del destinatario e sceglie quello con la priorità più bassa.
+\item
+  Risolve il nome indicato nell'MX in un indirizzo A o AAAA e si collega con SMTP alla porta 25.
+\item
+  Durante la sessione dichiara il mittente ``di busta'' (MAIL FROM, che finisce nell'intestazione Return-Path), poi trasmette il messaggio, con il mittente ``visibile'' nell'intestazione From.
+\item
+  Il server che riceve fa i suoi controlli: \hyperref[sec:dns-inverso-da-ip-a-nome]{PTR} dell'IP che si collega, SPF, DKIM, DMARC, reputazione, antispam.
+\end{enumerate}
+
+\subsection{I tre controlli}\phantomsection\label{sub:i-tre-controlli}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1852}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4167}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2130}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1852}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Controllo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove sta il record
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa verifica
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Limite
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+SPF (RFC 7208) & TXT sul dominio, per esempio \texttt{"v=spf1\ ip4:203.0.113.25\ include:\_spf.google.com\ -all"} & Che l'IP che consegna sia autorizzato a spedire per il dominio della busta (MAIL FROM) & Non guarda il From visibile; si rompe con l'inoltro; al massimo 10 ricerche DNS \\
+DKIM (RFC 6376) & TXT su \texttt{\textless{}selettore\textgreater{}.\_domainkey.example.com}, con la chiave pubblica & Una firma, aggiunta dal server che spedisce, su intestazioni e corpo; il dominio firmatario è nel campo d= & Prova chi ha firmato, non che il messaggio sia onesto \\
+DMARC (RFC 9989, che nel 2026 ha sostituito la RFC 7489) & TXT su \texttt{\_dmarc.example.com}, come nel \hyperref[sec:un-file-di-zona-d-esempio]{file di zona} sopra & Che SPF o DKIM superino il controllo \textbf{e} che il loro dominio sia allineato con quello del From visibile. Dice anche che cosa fare in caso contrario & Protegge solo il dominio esatto, non i domini simili \\
+\end{longtable}
+
+In SPF \texttt{-all} significa ``rifiuta tutti gli altri'', \texttt{\textasciitilde{}all} ``accetta ma segnala''. In DMARC la policy \texttt{p=none} si limita a osservare, \texttt{p=quarantine} manda in spam, \texttt{p=reject} rifiuta. Con \texttt{rua=} il proprietario riceve ogni giorno dai grandi provider dei rapporti aggregati in XML: chi ha spedito posta a nome del suo dominio, e con quale esito. Dal 2024 Google e Yahoo richiedono SPF, DKIM e DMARC a chi invia grandi volumi.
+
+Per leggerli: \texttt{dig\ +short\ TXT\ example.com}, \texttt{dig\ +short\ TXT\ \_dmarc.example.com}, \texttt{dig\ +short\ TXT\ s1.\_domainkey.example.com}.
+
+\subsection{Il risultato, nelle intestazioni del messaggio}\phantomsection\label{sub:il-risultato-nelle-intestazioni-del-messaggio}
+
+Il server che riceve scrive l'esito dei controlli in un'intestazione Authentication-Results:
+
+\begin{codice}
+Authentication-Results: mx.example.net;
+  spf=pass smtp.mailfrom=example.com;
+  dkim=pass header.d=example.com header.s=s1;
+  dmarc=pass header.from=example.com
+\end{codice}
+
+\subsection{Che cosa guarda un SOC}\phantomsection\label{sub:che-cosa-guarda-un-soc-4}
+
+\begin{itemize}
+\tightlist
+\item
+  Nell'analisi di una mail sospetta, le intestazioni Authentication-Results, Return-Path e Received dicono da dove è partito davvero il messaggio e se il dominio del From è autentico.
+\item
+  \texttt{dmarc=fail} su un dominio aziendale significa che qualcuno lo sta falsificando. Se la policy è ancora \texttt{p=none}, quei messaggi arrivano nelle caselle: portarla a \texttt{reject} è una delle azioni più utili contro il phishing che impersona l'azienda.
+\item
+  Un dominio simile, come example-it.com o examp1e.com, può avere SPF, DKIM e DMARC perfetti. L'autenticazione dimostra il dominio, non le intenzioni: è la stessa lezione dei \hyperref[sub:tre-livelli-di-validazione]{certificati DV}.
+\item
+  Tra server di posta il \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} è spesso facoltativo. MTA-STS (RFC 8461) e \hyperref[sub:quattro-modi-per-fidarsi-di-una]{DANE} lo rendono obbligatorio e verificato.
+\end{itemize}

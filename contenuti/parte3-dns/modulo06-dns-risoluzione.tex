@@ -1,0 +1,149 @@
+\chapter{DNS: una risoluzione, passo per passo}\label{mod:dns-una-risoluzione-passo-per-passo}
+
+Con la cache vuota, per risolvere www.example.com il \hyperref[sec:gli-attori-2]{resolver ricorsivo} interroga in sequenza un \hyperref[sec:gli-attori-2]{root server}, un server di .com e il server \hyperref[sec:gli-attori-2]{autoritativo} di example.com. Fa tre domande \hyperref[sec:domande-ricorsive-e-iterative]{iterative} per dare al client una sola risposta.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/12-dns-risoluzione}
+  \caption{Risoluzione iterativa: 8 messaggi, il tempo scorre verso il basso}
+  \label{fig:risoluzione-iterativa}
+\end{figure}
+
+Root e server di .com rispondono solo con un \hyperref[sec:il-lavoro-del-resolver-ricorsivo]{rinvio}; la risposta vera arriva dall'autoritativo (AA=1) e il resolver la passa al client (RA=1).
+
+\section{Dentro il computer, prima della rete}\label{sec:dentro-il-computer-prima-della-rete}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  L'applicazione chiama la funzione di sistema \texttt{getaddrinfo("www.example.com")}. Alcuni browser hanno un \hyperref[sec:gli-attori-2]{resolver} proprio e possono usare \hyperref[sec:dns-cifrato]{DoH} (\modref{mod:dnssec-e-dns-cifrato}{mod:dnssec-e-dns-cifrato}).
+\item
+  Il browser guarda la sua cache; in Chrome si vede in chrome://net-internals/\#dns.
+\item
+  Il sistema operativo consulta il \hyperref[sec:da-hosts-txt-al-dns]{file hosts} e poi la propria cache: \texttt{ipconfig\ /displaydns} su Windows, \texttt{resolvectl\ statistics} con systemd-resolved. Su Linux l'ordine lo decide /etc/nsswitch.conf, con la riga \texttt{hosts:\ files\ dns}.
+\item
+  Se il nome non è completo, lo stub aggiunge i suffissi ricevuti dal \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} (\hyperref[sec:le-opzioni-da-conoscere]{opzioni 15} e 119): digitando \texttt{intranet} si cerca \texttt{intranet.corp.example}. Su Linux il comportamento dipende dal parametro \texttt{ndots} di /etc/resolv.conf.
+\item
+  Lo stub manda la domanda al server DNS ricevuto dal DHCP (opzione 6), con il \hyperref[sec:l-intestazione-12-byte]{flag RD} = 1 (recursion desired).
+\end{enumerate}
+
+\section{Il lavoro del resolver ricorsivo}\label{sec:il-lavoro-del-resolver-ricorsivo}
+
+Nell'esempio, gli indirizzi di a.root-servers.net e a.gtld-servers.net sono quelli reali; quelli di example.com sono illustrativi.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Cache.} Se ha www.example.com con \hyperref[sec:ttl-e-cache]{TTL} non scaduto, risponde subito. Altrimenti parte dall'antenato più vicino che conosce: nella realtà quasi sempre ha già in cache i server di .com.
+\item
+  \textbf{Root.} Chiede a un \hyperref[sec:gli-attori-2]{root server}, per esempio a.root-servers.net (198.41.0.4), il cui indirizzo è nel file ``root hints'' incluso nel software. La root non conosce la risposta e restituisce un \textbf{rinvio} (referral): nella sezione Authority i record NS di com. (a.gtld-servers.net e gli altri), nella sezione Additional i loro indirizzi. Il \hyperref[sec:l-intestazione-12-byte]{flag AA} è 0.
+\item
+  \textbf{\hyperref[sec:l-albero-dei-nomi]{TLD}.} Chiede a a.gtld-servers.net (192.5.6.30) e riceve un altro rinvio: i server di example.com sono ns1.example.com e ns2.example.com, con i loro indirizzi come \hyperref[sec:dominio-zona-delega]{glue} (per esempio 192.0.2.53).
+\item
+  \textbf{\hyperref[sec:gli-attori-2]{Autoritativo}.} Chiede a ns1.example.com e ottiene la risposta definitiva con AA = 1: \texttt{www.example.com.\ 3600\ IN\ A\ 203.0.113.10}.
+\item
+  \textbf{Cache e risposta.} Salva tutto in cache, ciascun record per il suo TTL: i server di com. per 2 giorni, l'indirizzo di www per 3600 secondi. Poi risponde allo stub con RA = 1 e AA = 0, perché lui non è autoritativo.
+\end{enumerate}
+
+Con la \textbf{QNAME minimisation} (RFC 9156) il \hyperref[sec:gli-attori-2]{resolver} non rivela il nome intero a tutti: alla root chiede solo \texttt{com.\ NS?}, al server di .com solo \texttt{example.com.\ NS?}. Ogni server viene a sapere soltanto ciò che gli serve.
+
+\section{Domande ricorsive e iterative}\label{sec:domande-ricorsive-e-iterative}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Ricorsiva} (RD = 1): ``dammi la risposta finale''. È quella del client verso il \hyperref[sec:gli-attori-2]{resolver}.
+\item
+  \textbf{Iterativa}: ``dimmi quello che sai''. È quella del resolver verso i server \hyperref[sec:gli-attori-2]{autoritativi}, che rispondono con il dato o con un \hyperref[sec:il-lavoro-del-resolver-ricorsivo]{rinvio}.
+\item
+  I server autoritativi non dovrebbero fare ricorsione per chiunque: un resolver aperto a tutta Internet viene usato per attacchi di \hyperref[sub:udp-e-sicurezza]{amplificazione} (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}).
+\end{itemize}
+
+\section{Quando c'è un CNAME}\label{sec:quando-c-e-un-cname}
+
+Se www.example.com è un alias, per esempio \texttt{www.example.com.\ CNAME\ example.cdn.example.net.}, il \hyperref[sec:gli-attori-2]{resolver} ricomincia la ricerca per il nome di destinazione. Restituisce poi l'intera catena: il CNAME più il record A finale. Succede di continuo con le \hyperref[sub:proxy-reverse-proxy-e-cdn]{CDN}.
+
+\section{Quando il DNS non basta: hosts, mDNS, LLMNR e NetBIOS}\label{sec:quando-il-dns-non-basta-hosts}
+
+Il DNS non è l'unico modo in cui un computer trova un nome. I sistemi operativi hanno meccanismi pensati per le reti senza server, dove ogni host risponde per sé. In casa sono comodi; in azienda sono una delle superfici d'attacco più sfruttate.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1980}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2970}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2079}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2970}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Meccanismo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Come funziona
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Trasporto
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Chi lo usa
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+File hosts & Elenco statico di nomi e indirizzi, consultato prima del DNS (\modref{sec:da-hosts-txt-al-dns}{mod:dns-lo-spazio-dei-nomi-e}) & Nessuno & Tutti i sistemi \\
+mDNS (RFC 6762) & Per i nomi che finiscono in .local la domanda va in multicast a tutta la rete, e risponde chi ha quel nome. Con DNS-SD (RFC 6763) si scoprono anche i servizi: stampanti, AirPlay, Chromecast & \hyperref[sec:udp-campo-per-campo]{UDP} 5353, verso 224.0.0.251 e ff02::fb & macOS e iOS (Bonjour), Linux (Avahi), Windows 10 e successivi \\
+LLMNR (RFC 4795) & Se il DNS non trova il nome, Windows lo chiede in multicast alla rete locale & UDP 5355, verso 224.0.0.252 e ff02::1:3 & Windows \\
+NetBIOS Name Service (NBT-NS) & Ultimo tentativo: un broadcast ``chi è FILESERVER?'', nomi di al massimo 15 caratteri & UDP 137, broadcast & Windows, per compatibilità \\
+\end{longtable}
+
+\subsection{L'ordine su Windows}\phantomsection\label{sub:l-ordine-su-windows}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Il nome del computer stesso.
+\item
+  La cache del client DNS, in cui Windows carica anche le righe del \hyperref[sec:da-hosts-txt-al-dns]{file hosts}.
+\item
+  I server DNS configurati, provando i suffissi di ricerca (\modref{sec:dentro-il-computer-prima-della-rete}{mod:dns-una-risoluzione-passo-per-passo}).
+\item
+  Se il DNS risponde \hyperref[sec:codici-di-risposta]{NXDOMAIN} o non risponde: LLMNR e mDNS in multicast.
+\item
+  Infine NetBIOS: cache NetBIOS, eventuale server WINS, broadcast, file lmhosts.
+\end{enumerate}
+
+Su Linux l'ordine lo decide /etc/nsswitch.conf, per esempio \texttt{hosts:\ files\ mdns4\_minimal\ {[}NOTFOUND=return{]}\ dns}; systemd-resolved sa gestire anche LLMNR e mDNS.
+
+\subsection{Perché a un attaccante piace tanto}\phantomsection\label{sub:perche-a-un-attaccante-piace-tanto}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Un utente digita \texttt{\textbackslash{}\textbackslash{}filesevrer\textbackslash{}documenti} invece di \texttt{\textbackslash{}\textbackslash{}fileserver\textbackslash{}documenti}.
+\item
+  Il DNS risponde NXDOMAIN, e Windows chiede a tutta la rete locale chi sia filesevrer, con LLMNR e NBT-NS.
+\item
+  Responder, in ascolto sulla stessa rete, risponde ``sono io''. Nessuno lo verifica: come con \hyperref[sub:perche-arp-e-fragile-l-arp]{ARP}, chi risponde per primo vince.
+\item
+  Il PC si collega all'attaccante con SMB e tenta l'autenticazione automatica con NTLM: l'attaccante ottiene l'hash NTLMv2 dell'utente, da forzare offline o da inoltrare verso un altro server (NTLM relay).
+\end{enumerate}
+
+Lo stesso schema vale per il nome \texttt{wpad}, cercato dai browser per trovare la configurazione del \hyperref[sub:proxy-reverse-proxy-e-cdn]{proxy}, e per qualunque nome scritto male in uno script o in una mappatura di rete. È la tecnica MITRE T1557.001, nella tabella degli \hyperref[sec:attacchi-che-passano-dal-dns]{attacchi DNS} del \modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}.
+
+\subsection{Le difese}\phantomsection\label{sub:le-difese}
+
+\begin{itemize}
+\tightlist
+\item
+  Disattivare LLMNR con la Group Policy ``Turn off multicast name resolution''.
+\item
+  Disattivare NetBIOS su \hyperref[sub:il-modello-tcp-ip-quattro-livelli]{TCP/IP} nelle schede di rete, anche via \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP}: i server DHCP Microsoft hanno un'opzione apposita (``Microsoft Disable Netbios Option'', con valore 0x2).
+\item
+  Rendere obbligatoria la firma SMB, limitare NTLM e usare Kerberos, così un hash catturato serve meno.
+\item
+  Non usare .local come nome di dominio di Active Directory: entra in conflitto con mDNS. Meglio un sottodominio di un dominio registrato, come corp.example.com.
+\item
+  Microsoft stessa ha annunciato nel 2022 di voler ridurre progressivamente LLMNR e NetBIOS a favore di mDNS.
+\end{itemize}
+
+Per un SOC il segnale è il traffico UDP 5355 e 137 tra postazioni di lavoro, seguito da autenticazioni NTLM verso un host che non è un server. Alcuni strumenti di difesa inviano apposta domande LLMNR per nomi inesistenti: chi risponde si tradisce.

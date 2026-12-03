@@ -1,0 +1,102 @@
+\chapter{DNS: cache, trasporto e gestione delle zone}\label{mod:dns-cache-trasporto-e-gestione-delle}
+
+La cache è ciò che rende il DNS veloce e scalabile. Quasi tutte le risposte arrivano dalla memoria di un \hyperref[sec:gli-attori-2]{resolver}, valide per il \hyperref[sec:ttl-e-cache]{TTL} deciso da chi gestisce la zona.
+
+\section{TTL e cache}\label{sec:ttl-e-cache}
+
+\begin{itemize}
+\tightlist
+\item
+  Il \textbf{TTL} è in secondi e lo decide il proprietario della zona. Ogni cache lo conta alla rovescia; a zero, il dato si richiede.
+\item
+  \textbf{Prima di una migrazione} si abbassa il TTL in anticipo. Se è 86400 (un giorno), lo porti a 300 almeno un giorno prima di cambiare IP, e lo rialzi dopo.
+\item
+  La ``propagazione DNS'' non è un invio di aggiornamenti: sono le cache che scadono una dopo l'altra.
+\item
+  \textbf{Cache negativa} (RFC 2308): anche un \hyperref[sec:codici-di-risposta]{NXDOMAIN} resta in cache, per il minore tra il TTL del \hyperref[sec:un-file-di-zona-d-esempio]{SOA} e il suo ultimo campo. Un record appena creato può quindi restare invisibile a chi l'aveva cercato poco prima.
+\item
+  \textbf{Serve-stale} (RFC 8767): alcuni \hyperref[sec:gli-attori-2]{resolver}, se i server \hyperref[sec:gli-attori-2]{autoritativi} non rispondono, restituiscono dati scaduti piuttosto che niente.
+\item
+  \textbf{Livelli di cache}: browser, sistema operativo, router o forwarder, resolver. Per svuotarle: \texttt{ipconfig\ /flushdns} su Windows, \texttt{resolvectl\ flush-caches} su Linux, chrome://net-internals/\#dns in Chrome.
+\end{itemize}
+
+\section{UDP, TCP ed EDNS}\label{sec:udp-tcp-ed-edns}
+
+\begin{itemize}
+\tightlist
+\item
+  In origine una risposta DNS su \hyperref[sec:udp-campo-per-campo]{UDP} non poteva superare i 512 byte.
+\item
+  \textbf{EDNS(0)} (RFC 6891) aggiunge lo pseudo-record OPT nella sezione Additional. Il client dichiara così di accettare risposte UDP più grandi e può attivare il bit DO per \hyperref[sec:come-funziona-dnssec]{DNSSEC}. Il valore consigliato è 1232 byte (DNS Flag Day 2020), per evitare la \hyperref[sub:la-frammentazione]{frammentazione} IP.
+\item
+  Se la risposta non ci sta, il server mette TC = 1 e il client ripete la domanda in \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} sulla porta 53. Supportare TCP è obbligatorio (RFC 7766).
+\item
+  I \hyperref[sec:primario-secondario-e-trasferimenti-di-zona]{trasferimenti di zona} usano sempre TCP.
+\item
+  Per un SOC: risposte molto grandi o molto TCP 53 da un client sono anomalie da verificare (\hyperref[sec:attacchi-che-passano-dal-dns]{tunneling}, tentativi di trasferimento di zona).
+\end{itemize}
+
+\section{Primario, secondario e trasferimenti di zona}\label{sec:primario-secondario-e-trasferimenti-di-zona}
+
+\begin{itemize}
+\tightlist
+\item
+  Il \textbf{primario} ha la copia modificabile della zona, i \textbf{secondari} la copiano. Ogni zona dovrebbe avere almeno due server \hyperref[sec:gli-attori-2]{autoritativi} su reti diverse.
+\item
+  Il secondario controlla il \textbf{serial} del \hyperref[sec:un-file-di-zona-d-esempio]{SOA} ogni \emph{refresh} secondi. Se quello del primario è più alto, scarica la zona: per questo il serial deve crescere a ogni modifica.
+\item
+  \textbf{NOTIFY} (RFC 1996): il primario avvisa subito i secondari di una modifica.
+\item
+  \textbf{AXFR} (trasferimento completo) e \textbf{IXFR} (solo le differenze, RFC 1995) viaggiano su \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}.
+\item
+  \textbf{TSIG} (RFC 8945): una chiave condivisa autentica trasferimenti e aggiornamenti con un HMAC.
+\item
+  Un AXFR aperto a chiunque regala la mappa completa della zona, utilissima a un attaccante in ricognizione. Si verifica con \texttt{dig\ axfr\ example.com\ @ns1.example.com}.
+\end{itemize}
+
+\section{Aggiornamenti dinamici e legame con DHCP}\label{sec:aggiornamenti-dinamici-e-legame-con-dhcp}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{DNS UPDATE} (RFC 2136) permette a un client o a un server \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} di aggiungere e togliere record.
+\item
+  In \textbf{Active Directory} il client Windows registra il proprio record A nella zona integrata in AD, con aggiornamenti sicuri autenticati via Kerberos. Il server DHCP registra il \hyperref[sec:dns-inverso-da-ip-a-nome]{PTR}, o entrambi secondo la configurazione e l'\hyperref[sec:le-opzioni-da-conoscere]{opzione 81}. Per questo in una rete AD il nome di un portatile risolve al suo IP DHCP del momento.
+\item
+  I \hyperref[sec:i-tempi-del-lease-con-un]{lease} scadono ma i record restano: \emph{aging} e \emph{scavenging} eliminano i record vecchi.
+\end{itemize}
+
+\section{Split-horizon}\label{sec:split-horizon}
+
+Lo stesso nome può dare risposte diverse dentro e fuori l'azienda. Per esempio intranet.example.com risolve a un IP privato dall'interno e non esiste dall'esterno. Si realizza con le \emph{view} di BIND o con server separati.
+
+\section{Codici di risposta}\label{sec:codici-di-risposta}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1200}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1700}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+RCODE
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nome
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cosa pensare
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+0 & NOERROR & Il nome esiste & Se la sezione Answer è vuota è un \textbf{NODATA}: il nome esiste ma non ha record di quel tipo, per esempio nessun \hyperref[mod:dns-i-record-e-il-file]{AAAA} \\
+1 & FORMERR & Domanda malformata & Client difettoso o traffico anomalo \\
+2 & SERVFAIL & Il \hyperref[sec:gli-attori-2]{resolver} non è riuscito a rispondere & Server \hyperref[sec:gli-attori-2]{autoritativi} irraggiungibili o validazione \hyperref[sec:come-funziona-dnssec]{DNSSEC} fallita \\
+3 & NXDOMAIN & Il nome non esiste & Tanti NXDOMAIN da un solo host fanno pensare a un \hyperref[sec:attacchi-che-passano-dal-dns]{DGA} (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}) \\
+4 & NOTIMP & Operazione non supportata & \\
+5 & REFUSED & Il server rifiuta per policy & Ricorsione non consentita, \hyperref[sec:primario-secondario-e-trasferimenti-di-zona]{AXFR} non autorizzato \\
+\end{longtable}
+
+Gli Extended DNS Errors (RFC 8914) aggiungono un dettaglio al codice, per esempio ``DNSSEC Bogus'' o ``Blocked'' quando risponde un filtro.

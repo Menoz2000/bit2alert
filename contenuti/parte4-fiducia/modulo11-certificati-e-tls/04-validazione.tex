@@ -1,0 +1,48 @@
+\section{Come un client valida un certificato, passo per passo}\label{sec:come-un-client-valida-un-certificato}
+
+Un browser che apre https://www.example.com accetta il certificato solo se supera tutti i controlli. Saltarne anche uno solo apre la strada a un attacco.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Costruzione della catena}: dalla foglia e dalle intermedie inviate dal server (più quelle in cache o scaricate dall'AIA) fino a una root del \hyperref[sub:i-trust-store]{trust store}.
+\item
+  \textbf{Firme}: ogni certificato deve verificarsi con la chiave pubblica del padre, con un algoritmo ammesso. I browser rifiutano MD5 e, dal 2017, anche SHA-1.
+\item
+  \textbf{Date}: l'istante attuale deve stare tra notBefore e notAfter per tutti i certificati della catena. Per questo un PC con l'orologio sbagliato vede errori su tutti i siti.
+\item
+  \textbf{Nome}: il nome digitato deve comparire nel \hyperref[sub:le-estensioni-che-contano]{SAN}. Un jolly come \texttt{*.example.com} copre www.example.com ma non example.com, e nemmeno a.b.example.com.
+\item
+  \textbf{Vincoli}: Basic Constraints, lunghezza della catena, eventuali Name Constraints, Key Usage, ed EKU con serverAuth.
+\item
+  \textbf{Revoca}: secondo la politica del client (sezione sulla revoca, più avanti).
+\item
+  \textbf{\hyperref[sec:certificate-transparency]{Certificate Transparency}}: Chrome e Safari pretendono le prove di registrazione (\hyperref[sub:come-funziona]{SCT}) per i certificati pubblici.
+\item
+  \textbf{Possesso della chiave privata}: il certificato è pubblico, chiunque può copiarlo. Nell'handshake \hyperref[sec:il-certificato-dentro-tls-1-3]{TLS} il server firma i messaggi dello scambio con la propria chiave privata (CertificateVerify): solo così dimostra di essere il titolare.
+\end{enumerate}
+
+\subsection{Gli errori più comuni, e che cosa significano}\phantomsection\label{sub:gli-errori-piu-comuni-e-che}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.4500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Errore (Chrome)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Causa probabile
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+NET::ERR\_CERT\_AUTHORITY\_INVALID & La catena non arriva a una root fidata: certificato \hyperref[sub:certificati-autofirmati]{autofirmato}, CA aziendale non installata, intermedia mancante, oppure qualcuno sta intercettando il traffico \\
+NET::ERR\_CERT\_COMMON\_NAME\_INVALID & Il nome del sito non è nel SAN \\
+NET::ERR\_CERT\_DATE\_INVALID & Certificato scaduto, oppure orologio del PC sbagliato \\
+NET::ERR\_CERT\_REVOKED & Certificato revocato \\
+NET::ERR\_CERTIFICATE\_TRANSPARENCY\_REQUIRED & Mancano le prove di registrazione nei log CT \\
+\end{longtable}
+
+Con openssl gli stessi problemi compaiono come ``unable to get local issuer certificate'' (manca un'intermedia o la root), ``certificate has expired'' e ``hostname mismatch''. Se il sito usa \textbf{\hyperref[sub:richiesta-e-risposta]{HSTS}} (l'intestazione \hyperref[sec:http-in-breve]{HTTP} che obbliga a usare HTTPS), il browser non permette nemmeno di ignorare l'errore e proseguire.

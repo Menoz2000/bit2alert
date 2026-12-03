@@ -1,0 +1,62 @@
+\chapter{DHCP: il problema e gli attori}\label{mod:dhcp-il-problema-e-gli-attori}
+
+Un dispositivo appena collegato non ha un indirizzo IP, ma per ottenerne uno deve comunicare. DHCP risolve il paradosso trasmettendo in broadcast con indirizzo sorgente 0.0.0.0.
+
+\section{Cosa serve a un host per lavorare in rete}\label{sec:cosa-serve-a-un-host-per}
+
+Il minimo è: indirizzo IP, \hyperref[sub:maschera-e-notazione-cidr]{maschera} di sottorete, default \hyperref[sec:gateway-e-routing]{gateway} e server \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}. Spesso servono anche il suffisso di dominio, i server NTP e altri parametri. Configurarli a mano su centinaia di dispositivi porta a errori e a indirizzi duplicati.
+
+\section{Breve storia}\label{sec:breve-storia}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{RARP} (1984, RFC 903): dava solo l'IP a partire dal \hyperref[sub:l-indirizzo-mac]{MAC}, lavorava a livello 2 e richiedeva un server in ogni segmento di rete.
+\item
+  \textbf{BOOTP} (1985, RFC 951): passa su \hyperref[sec:udp-campo-per-campo]{UDP}/IP, consegna più parametri e il file di avvio per i computer senza disco. Le associazioni MAC → IP però erano tabelle statiche.
+\item
+  \textbf{DHCP} (1993; versione attuale RFC 2131 del 1997, opzioni in RFC 2132): estende BOOTP con pool dinamici e prestiti a tempo. Mantiene lo stesso formato e le stesse porte 67/68: per questo le vecchie versioni di Wireshark usavano il filtro \texttt{bootp}.
+\end{enumerate}
+
+\section{Gli attori}\label{sec:gli-attori}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Client DHCP}: un servizio del sistema operativo. Su Windows è il servizio ``Client DHCP''; su Linux dhclient, dhcpcd, systemd-networkd o il client interno di NetworkManager.
+\item
+  \textbf{Server DHCP}: il ruolo DHCP di Windows Server, ISC Kea (successore di ISC DHCP, arrivato a fine vita nel 2022), dnsmasq (router domestici e laboratori), oppure il servizio DHCP di un router o di un \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall}.
+\item
+  \textbf{\hyperref[sec:il-relay-agent-dhcp-oltre-la]{Relay agent}}: un router o uno \hyperref[sub:come-impara-uno-switch]{switch} di livello 3 che inoltra i messaggi DHCP tra reti diverse (su Cisco il comando \texttt{ip\ helper-address}).
+\end{itemize}
+
+\section{Il vocabolario del server}\label{sec:il-vocabolario-del-server}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2277}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3861}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3861}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Termine
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Esempio
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Scope (ambito) & La rete servita & 192.0.2.0/24 \\
+Pool & Gli indirizzi che il server può prestare & da 192.0.2.100 a 192.0.2.200 \\
+Esclusione & Indirizzi del pool da non assegnare mai & 192.0.2.150, una stampante con IP fisso \\
+Prenotazione & Sempre lo stesso IP allo stesso client, riconosciuto da \hyperref[sub:l-indirizzo-mac]{MAC} o client-id & 00:11:22:33:44:55 → 192.0.2.20 \\
+\hyperref[sec:i-tempi-del-lease-con-un]{Lease} & Il prestito a tempo dell'indirizzo & 8 giorni di default su Windows Server, spesso 24 ore sui router domestici \\
+Opzioni & I parametri consegnati insieme all'indirizzo & \hyperref[sec:gateway-e-routing]{gateway}, \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, nome di dominio \\
+\end{longtable}
+
+\section{Perché un prestito e non un'assegnazione}\label{sec:perche-un-prestito-e-non-un}
+
+Il \hyperref[sec:i-tempi-del-lease-con-un]{lease} fa tornare nel pool gli indirizzi dei dispositivi che se ne vanno. Un lease breve (1-4 ore) conviene nelle reti ospiti con molto ricambio. Un lease lungo dà stabilità in un ufficio cablato, ma con tanti dispositivi di passaggio il pool rischia di esaurirsi.

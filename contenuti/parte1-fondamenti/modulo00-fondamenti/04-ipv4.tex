@@ -1,0 +1,143 @@
+\section{IPv4: indirizzi e intestazione}\label{sec:ipv4-indirizzi-e-intestazione}
+
+Un indirizzo IPv4 è un numero di 32 bit che identifica un'interfaccia di rete, non un computer. L'intestazione IP porta i due indirizzi e le informazioni che servono per arrivare a destinazione.
+
+\subsection{Com'è fatto un indirizzo}\phantomsection\label{sub:com-e-fatto-un-indirizzo}
+
+\begin{itemize}
+\tightlist
+\item
+  32 bit divisi in 4 ottetti, scritti in decimale e separati da punti: 192.0.2.105. In tutto ci sono 2³², circa 4,3 miliardi di indirizzi.
+\item
+  Per convertire un ottetto in binario si usano i pesi 128, 64, 32, 16, 8, 4, 2, 1. Per esempio 105 = 64 + 32 + 8 + 1, cioè \texttt{01101001}. Quindi 192.0.2.105 = \texttt{11000000.00000000.00000010.01101001}.
+\item
+  Ogni indirizzo ha una parte di \textbf{rete} e una parte di \textbf{host}, separate dalla \hyperref[sub:maschera-e-notazione-cidr]{maschera} (\secref{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo}).
+\item
+  L'indirizzo appartiene all'interfaccia: un router ha un IP per ogni rete a cui è collegato, un portatile con cavo e Wi-Fi attivi ne ha due.
+\end{itemize}
+
+\subsection{Indirizzi speciali da riconoscere a colpo d'occhio}\phantomsection\label{sub:indirizzi-speciali-da-riconoscere-a-colpo}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3200}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2600}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.4200}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Blocco
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Uso
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dove lo incontri
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+0.0.0.0/8 & ``Questo host'' & Sorgente del \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} Discover; in una rotta, 0.0.0.0/0 è la \hyperref[sub:la-tabella-di-routing]{rotta di default}; un server in ascolto su 0.0.0.0 accetta connessioni su tutte le interfacce \\
+10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 & Indirizzi privati (RFC 1918) & Reti aziendali e domestiche; non sono instradati su Internet, quindi serve il \hyperref[sec:nat-e-pat]{NAT} (\secref{sec:nat-e-pat}{sec:nat-e-pat}) \\
+100.64.0.0/10 & \hyperref[sub:varianti]{Carrier-grade NAT} (RFC 6598) & L'operatore mette molti clienti dietro un suo NAT \\
+127.0.0.0/8 & Loopback & 127.0.0.1 è il computer stesso: il traffico non esce mai dalla scheda \\
+169.254.0.0/16 & Link-local & \hyperref[sec:apipa-quando-nessun-server-risponde]{APIPA}, quando il DHCP non risponde (\modref{mod:dhcp-ciclo-di-vita-del-lease}{mod:dhcp-ciclo-di-vita-del-lease}) \\
+192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 & Documentazione (RFC 5737) & Esempi come quelli di questa guida \\
+224.0.0.0/4 & Multicast & 224.0.0.251 per \hyperref[sec:quando-il-dns-non-basta-hosts]{mDNS}, 224.0.0.252 per LLMNR \\
+240.0.0.0/4 & Riservato & Non usato \\
+255.255.255.255 & Broadcast limitato & Destinazione di DHCP Discover e Request \\
+\end{longtable}
+
+In più, in ogni \hyperref[sec:subnetting-passo-per-passo]{subnet} il primo indirizzo identifica la rete e l'ultimo è il suo broadcast (\secref{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo}).
+
+\subsection{L'intestazione IPv4 campo per campo (20 byte senza opzioni)}\phantomsection\label{sub:l-intestazione-ipv4-campo-per-campo}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2600}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1800}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3300}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2300}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bit
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Valore nell'esempio della \secref{sec:tutto-insieme-una-query-dns-smontata}{sec:tutto-insieme-una-query-dns-smontata}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Version & 4 & Versione del protocollo & 4 \\
+IHL & 4 & Lunghezza dell'intestazione in parole da 32 bit & 5, cioè 20 byte \\
+DSCP / ECN & 6 + 2 & Classe di priorità (QoS) e notifica di congestione & 0 \\
+Total Length & 16 & Lunghezza totale del pacchetto in byte, al massimo 65.535 & 61 \\
+Identification & 16 & Numero che lega tra loro i frammenti di uno stesso pacchetto & 0x4b1d \\
+Flags & 3 & Un bit riservato, DF (``non frammentare''), MF (``seguono altri frammenti'') & 0 \\
+Fragment Offset & 13 & Posizione del frammento, in blocchi da 8 byte & 0 \\
+\hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL} & 8 & Numero massimo di router attraversabili: ognuno toglie 1, a zero il pacchetto viene scartato & 64 \\
+Protocol & 8 & Che cosa c'è dentro: 1 \hyperref[sec:icmp-ping-e-traceroute]{ICMP}, 6 \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}, 17 \hyperref[sec:udp-campo-per-campo]{UDP}, 50 ESP & 17 \\
+Header Checksum & 16 & Controllo della sola intestazione, ricalcolato a ogni router & 0xaaf4 \\
+Source Address & 32 & Mittente & 192.0.2.105 \\
+Destination Address & 32 & Destinatario & 192.0.2.53 \\
+Options & variabile & Rare nel traffico normale; spesso filtrate & assenti \\
+\end{longtable}
+
+\subsection{Il TTL: protezione dai cicli e indizio per il SOC}\phantomsection\label{sub:il-ttl-protezione-dai-cicli-e}
+
+\begin{itemize}
+\tightlist
+\item
+  Se una rotta sbagliata crea un ciclo, il TTL impedisce al pacchetto di girare per sempre.
+\item
+  I valori iniziali tipici sono 64 per Linux, macOS e Android, 128 per Windows, 255 per molti apparati di rete. Un pacchetto che arriva con TTL 118 viene probabilmente da un Windows distante 10 router: è una forma di riconoscimento passivo del sistema operativo.
+\item
+  \hyperref[sub:traceroute]{Traceroute} sfrutta proprio il TTL (\secref{sec:icmp-ping-e-traceroute}{sec:icmp-ping-e-traceroute}).
+\end{itemize}
+
+\subsection{La frammentazione}\phantomsection\label{sub:la-frammentazione}
+
+Se un pacchetto è più grande della \hyperref[sub:quanto-pesano-le-intestazioni-mtu-e]{MTU} del collegamento successivo, un router IPv4 lo divide in frammenti. I frammenti hanno lo stesso Identification, MF = 1 tranne l'ultimo, e un offset in multipli di 8 byte; li riassembla solo la destinazione.
+
+Esempio: un pacchetto di 4000 byte (20 di intestazione e 3980 di dati) deve passare su un collegamento con MTU 1500.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2525}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1313}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2525}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Frammento
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Byte di dati
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Offset (× 8 byte)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+MF
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dimensione totale
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1480 & 0 & 1 & 1500 \\
+2 & 1480 & 185 & 1 & 1500 \\
+3 & 1020 & 370 & 0 & 1040 \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  Con \textbf{DF = 1} il router non frammenta: scarta il pacchetto e risponde con un ICMP ``fragmentation needed'' che indica la MTU. Su questo si basa il \hyperref[sub:path-mtu-discovery-e-il-buco]{Path MTU Discovery} (\secref{sec:icmp-ping-e-traceroute}{sec:icmp-ping-e-traceroute}).
+\item
+  In \hyperref[sec:ipv6-in-breve]{IPv6} i router non frammentano mai: se serve, lo fa solo il mittente.
+\item
+  I frammenti sono un rischio: frammenti sovrapposti sono stati usati per mandare in crash i sistemi (Teardrop) e per eludere gli \hyperref[sub:che-cosa-guarda-un-firewall]{IDS}. Molti \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall} li scartano.
+\end{itemize}
+
+\subsection{Le classi: la storia che trovi ancora negli appunti}\phantomsection\label{sub:le-classi-la-storia-che-trovi}
+
+Fino al 1993 gli indirizzi erano divisi in classi: A (primo ottetto 0--127, /8), B (128--191, /16), C (192--223, /24), D per il multicast (224--239), E riservata (240--255). Il CIDR (\secref{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo}) le ha abolite, ma ``una classe C'' si dice ancora per indicare un /24.

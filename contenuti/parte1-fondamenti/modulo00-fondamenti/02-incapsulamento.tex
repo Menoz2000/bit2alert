@@ -1,0 +1,90 @@
+\section{Incapsulamento e decapsulamento}\label{sec:incapsulamento-e-decapsulamento}
+
+Scendendo nello stack, ogni livello aggiunge la propria intestazione davanti ai dati del livello superiore. Risalendo, ogni livello legge la sua intestazione, la toglie e consegna il resto a chi sta sopra.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figure/02-incapsulamento}
+  \caption{Incapsulamento di una query DNS: 4 livelli}
+  \label{fig:incapsulamento-di-una-query}
+\end{figure}
+
+La query \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS} resta identica dall'alto in basso: ogni livello si limita ad avvolgerla con la propria intestazione, ed \hyperref[sec:livello-fisico-e-collegamento-ethernet-mac]{Ethernet} aggiunge anche il \hyperref[sub:il-frame-ethernet-ii]{FCS} in coda.
+
+\subsection{In discesa, nel mittente}\phantomsection\label{sub:in-discesa-nel-mittente}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Applicazione}: il \hyperref[sec:gli-attori-2]{resolver} del PC produce la query DNS, 33 byte (\modref{mod:dns-il-messaggio-byte-per-byte}{mod:dns-il-messaggio-byte-per-byte}).
+\item
+  \textbf{Trasporto}: \hyperref[sec:udp-campo-per-campo]{UDP} aggiunge 8 byte (porte, lunghezza, checksum). Ora è un datagramma di 41 byte.
+\item
+  \textbf{Rete}: IP aggiunge 20 byte (indirizzi, \hyperref[sub:il-ttl-protezione-dai-cicli-e]{TTL}, protocollo = 17 per UDP). Ora è un pacchetto di 61 byte.
+\item
+  \textbf{Collegamento}: Ethernet aggiunge 14 byte in testa (\hyperref[sub:l-indirizzo-mac]{MAC} di destinazione, MAC sorgente, EtherType 0x0800) e 4 in coda, il \textbf{FCS}: un CRC-32 per rilevare errori. Ora è un frame di 79 byte.
+\item
+  \textbf{Fisico}: la scheda trasmette un preambolo di 8 byte per sincronizzare il ricevitore, poi i bit del frame, poi una pausa minima di 12 byte (inter-frame gap).
+\end{enumerate}
+
+\subsection{In salita, nel destinatario}\phantomsection\label{sub:in-salita-nel-destinatario}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  La scheda di rete ricalcola il FCS: se non torna, il frame viene scartato in silenzio. Poi guarda il MAC di destinazione: lo accetta se è il suo, broadcast o un multicast a cui è iscritta (o tutto, in modalità promiscua, come fa Wireshark).
+\item
+  L'\textbf{EtherType} dice a chi passare il contenuto: 0x0800 \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4}, 0x86DD \hyperref[sec:ipv6-in-breve]{IPv6}, 0x0806 \hyperref[sec:arp-e-neighbor-discovery]{ARP}, 0x8100 frame con tag \hyperref[sub:vlan-e-802-1q]{VLAN}.
+\item
+  IP verifica il checksum dell'intestazione e l'indirizzo di destinazione. Il campo \textbf{Protocollo} dice a chi passare il contenuto: 1 \hyperref[sec:icmp-ping-e-traceroute]{ICMP}, 6 \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}, 17 UDP, 50 ESP (\hyperref[sub:i-protocolli]{IPsec}).
+\item
+  UDP o TCP guarda la \textbf{porta di destinazione} e consegna i dati al \hyperref[sub:socket-e-quintupla]{socket} in ascolto (\secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}). Se nessuno ascolta, UDP fa rispondere un ICMP ``port unreachable'', TCP un segmento RST.
+\item
+  L'applicazione riceve solo il messaggio, senza nessuna intestazione.
+\end{enumerate}
+
+\subsection{Chi legge che cosa lungo il percorso}\phantomsection\label{sub:chi-legge-che-cosa-lungo-il}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2100}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5900}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Apparato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Legge fino al livello
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Che cosa modifica
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Hub, ripetitore & 1 & Nulla: ripete i bit su tutte le porte \\
+\hyperref[sub:come-impara-uno-switch]{Switch} & 2 & Nulla, salvo aggiungere o togliere il tag VLAN \\
+Router & 3 & Riscrive l'intestazione Ethernet (nuovi MAC), decrementa il TTL, ricalcola il checksum IP \\
+Router con \hyperref[sec:nat-e-pat]{NAT} & 4 & Anche indirizzi IP e porte (\secref{sec:nat-e-pat}{sec:nat-e-pat}) \\
+\hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{Firewall} stateful & 4 & Nulla, ma tiene traccia dello stato di ogni connessione \\
+\hyperref[sub:proxy-reverse-proxy-e-cdn]{Proxy}, \hyperref[sub:che-cosa-guarda-un-firewall]{WAF}, IDS/IPS & 7 & Può leggere il contenuto, e un proxy chiude e riapre la connessione \\
+\end{longtable}
+
+\subsection{Quanto pesano le intestazioni: MTU e overhead}\phantomsection\label{sub:quanto-pesano-le-intestazioni-mtu-e}
+
+\begin{itemize}
+\tightlist
+\item
+  La \textbf{MTU} (Maximum Transmission Unit) di Ethernet è 1500 byte: è il carico massimo di un frame, intestazione IP compresa.
+\item
+  Il carico minimo è 46 byte. Un'eredità di CSMA/CD: ogni frame deve durare abbastanza (64 byte in tutto) da rilevare una collisione. Un pacchetto ARP di 28 byte viene quindi completato con 18 byte di zeri (padding).
+\item
+  Con TCP su IPv4 senza opzioni restano 1500 − 20 − 20 = \textbf{1460 byte} di dati per segmento: è il valore tipico di \hyperref[sub:il-trasferimento-dei-dati]{MSS} (\secref{sec:tcp-connessione-affidabilita-e-chiusura}{sec:tcp-connessione-affidabilita-e-chiusura}).
+\item
+  La nostra query DNS porta 33 byte utili in un frame di 79, e occupa il cavo per 99 byte di tempo. Un segmento TCP pieno porta 1460 byte su 1538: oltre il 94\% è dato utile.
+\item
+  Wireshark di solito mostra ``75 bytes on wire'': la scheda di rete toglie il FCS prima di passare il frame al sistema.
+\item
+  Ogni tunnel aggiunge intestazioni e riduce lo spazio utile: PPPoE porta la MTU a 1492, WireGuard usa 1420 di default. Una MTU sbagliata causa il classico sintomo ``le pagine piccole si aprono, quelle grandi no''.
+\end{itemize}

@@ -1,0 +1,97 @@
+\chapter{DNS: il messaggio, byte per byte}\label{mod:dns-il-messaggio-byte-per-byte}
+
+Domanda e risposta DNS hanno lo stesso formato: un'intestazione fissa di 12 byte seguita da quattro sezioni, cioè Question, Answer, Authority e Additional.
+
+\section{L'intestazione (12 byte)}\label{sec:l-intestazione-12-byte}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3267}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.1683}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.5050}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bit
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+ID & 16 & Numero scelto dal client; la risposta lo ripete \\
+QR & 1 & 0 = domanda, 1 = risposta \\
+Opcode & 4 & 0 = query standard, 5 = UPDATE dinamico \\
+AA & 1 & Authoritative Answer: risponde il server \hyperref[sec:gli-attori-2]{autoritativo} \\
+TC & 1 & TrunCated: risposta troncata, riprova in \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP} \\
+RD & 1 & Recursion Desired: il client chiede la ricorsione \\
+RA & 1 & Recursion Available: il server la offre \\
+Z & 1 & Riservato, sempre 0 \\
+AD & 1 & Authentic Data: risposta validata con \hyperref[sec:come-funziona-dnssec]{DNSSEC} \\
+CD & 1 & Checking Disabled: il client chiede di non validare \\
+\hyperref[sec:codici-di-risposta]{RCODE} & 4 & Esito: 0 = NOERROR, 3 = NXDOMAIN e così via (\modref{mod:dns-cache-trasporto-e-gestione-delle}{mod:dns-cache-trasporto-e-gestione-delle}) \\
+QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT & 16 ciascuno & Numero di record in ciascuna delle quattro sezioni \\
+\end{longtable}
+
+\section{Le quattro sezioni}\label{sec:le-quattro-sezioni}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Question}: il nome cercato (QNAME), il tipo (QTYPE: 1 = A, 28 = \hyperref[mod:dns-i-record-e-il-file]{AAAA}\ldots) e la classe (QCLASS, quasi sempre 1 = IN).
+\item
+  \textbf{Answer}: i record che rispondono alla domanda.
+\item
+  \textbf{Authority}: i record NS di chi è \hyperref[sec:gli-attori-2]{autoritativo} (nei \hyperref[sec:il-lavoro-del-resolver-ricorsivo]{rinvii}) oppure il \hyperref[sec:un-file-di-zona-d-esempio]{SOA} (nelle risposte negative).
+\item
+  \textbf{Additional}: informazioni utili in più, come gli indirizzi \hyperref[sec:dominio-zona-delega]{glue} e lo pseudo-record OPT di \hyperref[sec:udp-tcp-ed-edns]{EDNS}.
+\end{itemize}
+
+Ogni record (RR) delle ultime tre sezioni ha la stessa struttura: NAME, TYPE (2 byte), CLASS (2), \hyperref[sec:ttl-e-cache]{TTL} (4, in secondi), RDLENGTH (2), RDATA (i dati).
+
+\section{Come si scrive un nome: le etichette}\label{sec:come-si-scrive-un-nome-le}
+
+I punti non viaggiano nel pacchetto. Ogni etichetta è scritta come un byte di lunghezza seguito dai caratteri, e il nome finisce con un byte 0, cioè la radice:
+
+\begin{codice}
+www.example.com  →  03 77 77 77 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00   (17 byte)
+                    3  w  w  w  7  e  x  a  m  p  l  e  3  c  o  m  fine
+\end{codice}
+
+Se i due bit più alti del byte di lunghezza sono 11, quel byte non è una lunghezza ma un \textbf{puntatore} (compressione). \texttt{c0\ 0c} significa ``il nome che si trova all'offset 12'': il nome della domanda, subito dopo l'intestazione. Restano 6 bit per la lunghezza, ed ecco il limite di 63 byte per etichetta.
+
+\section{Esempio completo in esadecimale}\label{sec:esempio-completo-in-esadecimale}
+
+La domanda ``A di www.example.com'' occupa 33 byte:
+
+\begin{codice}
+1a 2b                     ID = 0x1a2b
+01 00                     flag: RD = 1, domanda standard
+00 01 00 00 00 00 00 00   QD = 1, AN = 0, NS = 0, AR = 0
+03 77 77 77               "www"
+07 65 78 61 6d 70 6c 65   "example"
+03 63 6f 6d 00            "com" + radice
+00 01                     QTYPE = A
+00 01                     QCLASS = IN
+\end{codice}
+
+La risposta occupa 49 byte:
+
+\begin{codice}
+1a 2b                     stesso ID: così il client abbina la risposta alla domanda
+81 80                     flag: QR = 1, RD = 1, RA = 1, RCODE = 0
+00 01 00 01 00 00 00 00   QD = 1, AN = 1, NS = 0, AR = 0
+(la domanda ripetuta, 21 byte)
+c0 0c                     nome: puntatore all'offset 12, cioè www.example.com
+00 01 00 01               TYPE = A, CLASS = IN
+00 00 0e 10               TTL = 3600 secondi
+00 04                     RDLENGTH = 4 byte
+cb 00 71 0a               203.0.113.10
+\end{codice}
+
+Come si leggono i flag 0x8180: in binario sono \texttt{1\ 0000\ 0\ 0\ 1\ 1\ 0\ 0\ 0\ 0000}, cioè QR = 1, Opcode = 0, AA = 0, TC = 0, RD = 1, RA = 1, Z = 0, AD = 0, CD = 0, \hyperref[sec:codici-di-risposta]{RCODE} = 0.
+
+L'ID di 16 bit conta per la sicurezza. Prima del 2008 era l'unica cosa che un attaccante doveva indovinare per \hyperref[sec:attacchi-che-passano-dal-dns]{avvelenare una cache} (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}).
+
+Filtri Wireshark utili: \texttt{dns.flags.response\ ==\ 0} (solo domande), \texttt{dns.qry.name\ ==\ "www.example.com"}, \texttt{dns.flags.rcode\ ==\ 3} (NXDOMAIN), \texttt{dns.qry.type\ ==\ 16} (\hyperref[mod:dns-i-record-e-il-file]{TXT}).

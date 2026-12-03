@@ -1,0 +1,87 @@
+\section{UDP campo per campo}\label{sec:udp-campo-per-campo}
+
+UDP aggiunge a IP solo le porte e un checksum: niente connessione, niente conferme, niente ordine. È il trasporto più semplice, ed è quello di \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e, quasi sempre, di \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}.
+
+\subsection{L'intestazione (8 byte)}\phantomsection\label{sub:l-intestazione-8-byte}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2121}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.0909}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4646}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2323}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Campo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bit
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Significato
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Valore nell'esempio della \secref{sec:tutto-insieme-una-query-dns-smontata}{sec:tutto-insieme-una-query-dns-smontata}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Source Port & 16 & Porta del mittente; può essere 0 se non serve una risposta & 54321 (0xd431) \\
+Destination Port & 16 & Porta del destinatario & 53 (0x0035) \\
+Length & 16 & Intestazione più dati, in byte; minimo 8 & 41 (0x0029) \\
+Checksum & 16 & Controllo su pseudo-intestazione, intestazione e dati. Facoltativo in \hyperref[sec:ipv4-indirizzi-e-intestazione]{IPv4} (0 = assente), obbligatorio in \hyperref[sec:ipv6-in-breve]{IPv6} & 0x420f \\
+\end{longtable}
+
+\subsection{Il checksum e la pseudo-intestazione}\phantomsection\label{sub:il-checksum-e-la-pseudo-intestazione}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Si costruisce una \textbf{pseudo-intestazione} che non viene trasmessa: IP sorgente, IP di destinazione, un byte a zero, il numero di protocollo (17) e la lunghezza UDP.
+\item
+  Si mette a zero il campo checksum e si sommano a 16 bit, in complemento a uno, pseudo-intestazione, intestazione UDP e dati.
+\item
+  Si inverte il risultato: quello è il checksum. Chi riceve ripete la somma includendo il checksum, e deve ottenere zero.
+\end{enumerate}
+
+La pseudo-intestazione lega il datagramma ai suoi indirizzi IP: un pacchetto arrivato all'host sbagliato viene scartato. È anche il motivo per cui un \hyperref[sec:nat-e-pat]{NAT}, cambiando un IP, deve ricalcolare il checksum UDP o \hyperref[sec:tcp-connessione-affidabilita-e-chiusura]{TCP}. Nella \secref{sec:tutto-insieme-una-query-dns-smontata}{sec:tutto-insieme-una-query-dns-smontata} trovi il calcolo verificato sui byte veri.
+
+\subsection{Come si comporta}\phantomsection\label{sub:come-si-comporta}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Nessun handshake}: il primo pacchetto porta già i dati. Una query DNS costa un solo viaggio di andata e ritorno.
+\item
+  \textbf{Nessuna conferma e nessuna ritrasmissione}: se un pacchetto si perde, ci pensa l'applicazione. Il \hyperref[sec:gli-attori-2]{resolver} DNS riprova dopo qualche secondo, magari con un altro server; il client DHCP ritenta con attese crescenti di circa 4, 8, 16, 32 e 64 secondi (RFC 2131).
+\item
+  \textbf{Nessun ordine e nessun controllo di flusso o di congestione}.
+\item
+  \textbf{Confini dei messaggi preservati}: un invio corrisponde a un datagramma. Con TCP, invece, i dati sono un flusso continuo di byte.
+\item
+  \textbf{Porta chiusa}: l'host risponde con \hyperref[sec:icmp-ping-e-traceroute]{ICMP} Port Unreachable. È così che funziona la scansione UDP (\texttt{nmap\ -sU}): nessuna risposta significa ``aperta o filtrata''.
+\item
+  \textbf{Broadcast e multicast}: con UDP si possono usare, con TCP no. È il motivo per cui DHCP non potrebbe funzionare su TCP.
+\end{itemize}
+
+\subsection{Quando si sceglie UDP}\phantomsection\label{sub:quando-si-sceglie-udp}
+
+\begin{itemize}
+\tightlist
+\item
+  Scambi brevi di domanda e risposta: DNS, DHCP, NTP, SNMP, syslog.
+\item
+  Tempo reale, dove un dato in ritardo non serve più: voce, video, giochi.
+\item
+  Protocolli che si costruiscono da soli l'affidabilità o la sicurezza: \hyperref[sub:una-nota-su-quic]{QUIC}, \hyperref[sub:i-protocolli]{WireGuard}, DTLS.
+\end{itemize}
+
+\subsection{UDP e sicurezza}\phantomsection\label{sub:udp-e-sicurezza}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Indirizzi falsificabili}: senza handshake nessuno verifica l'IP del mittente. È la base degli \textbf{attacchi di amplificazione}: una piccola richiesta con il mittente falsificato provoca una grande risposta diretta alla vittima. Il fattore arriva a circa 50 volte con DNS, a oltre 500 con NTP (comando monlist), a decine di migliaia con memcached, usato nel 2018 contro GitHub.
+\item
+  \textbf{Difese}: filtrare in uscita i pacchetti con mittenti che non appartengono alla propria rete (BCP 38), limitare la frequenza delle risposte (Response Rate Limiting sui server DNS), non lasciare resolver o servizi UDP aperti a Internet.
+\item
+  \textbf{Canali nascosti}: dato che UDP 53 esce quasi ovunque, è il canale preferito per il \hyperref[sec:attacchi-che-passano-dal-dns]{tunneling DNS} (\modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}).
+\end{itemize}
