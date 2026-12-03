@@ -2,6 +2,8 @@
 
 **Reti, protocolli e sicurezza per l'analista SOC.**
 
+**[Scarica il PDF](bit2alert.pdf)**
+
 Una guida che segue un pacchetto dal cavo fino all'alert di un SOC: fondamenti di rete, DHCP e DNS smontati fino al singolo byte, certificati e TLS, attacchi e rilevamento, un laboratorio pratico e 36 esercizi con soluzione.
 
 ## Contenuti
@@ -46,7 +48,7 @@ latexmk        # oppure: make
 latexmk -C     # oppure: make clean
 ```
 
-Il risultato è `main.pdf`. Per lavorare su un solo capitolo, si può attivare `\includeonly{...}` in `main.tex`.
+Il risultato è `bit2alert.pdf`, lo stesso PDF pubblicato nel repository. Per lavorare su un solo capitolo, si può attivare `\includeonly{...}` in `main.tex`.
 
 ## Convenzioni
 
