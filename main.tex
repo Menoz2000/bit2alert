@@ -1,0 +1,66 @@
+% Dal bit all'alert: reti, protocolli e sicurezza per l'analista SOC
+% Compilazione: latexmk (vedi latexmkrc) oppure: lualatex main.tex (due volte)
+\documentclass[
+  paper=a4,
+  fontsize=11pt,
+  twoside,
+  open=right,
+  chapterprefix=true,
+  parskip=half-,
+  numbers=noenddot,
+  toc=listof,
+  DIV=12,
+]{scrbook}
+
+\input{impostazioni/pacchetti}
+\input{impostazioni/stile}
+\input{impostazioni/comandi}
+
+% Per compilare solo alcuni capitoli, per esempio:
+% \includeonly{contenuti/parte2-dhcp/modulo02-dhcp-dora}
+
+\begin{document}
+
+\frontmatter
+\input{frontmatter/frontespizio}
+\tableofcontents
+\include{frontmatter/introduzione}
+
+\mainmatter
+% I moduli partono da 0: il primo è "Modulo 0 - Fondamenti di rete"
+\setcounter{chapter}{-1}
+
+\part{Fondamenti di rete}
+\include{contenuti/parte1-fondamenti/modulo00-fondamenti}
+
+\part{DHCP}
+\include{contenuti/parte2-dhcp/modulo01-dhcp-attori}
+\include{contenuti/parte2-dhcp/modulo02-dhcp-dora}
+\include{contenuti/parte2-dhcp/modulo03-dhcp-messaggio}
+\include{contenuti/parte2-dhcp/modulo04-dhcp-lease-relay-ipv6}
+
+\part{DNS}
+\include{contenuti/parte3-dns/modulo05-dns-spazio-dei-nomi}
+\include{contenuti/parte3-dns/modulo06-dns-risoluzione}
+\include{contenuti/parte3-dns/modulo07-dns-messaggio}
+\include{contenuti/parte3-dns/modulo08-dns-record-e-zone}
+\include{contenuti/parte3-dns/modulo09-dns-cache-e-zone}
+\include{contenuti/parte3-dns/modulo10-dnssec-e-dns-cifrato}
+
+\part{Fiducia: certificati e TLS}
+\include{contenuti/parte4-fiducia/modulo11-certificati-e-tls}
+
+\part{Sintesi e sicurezza}
+\include{contenuti/parte5-sintesi-e-sicurezza/modulo12-dal-cavo-alla-pagina-web}
+\include{contenuti/parte5-sintesi-e-sicurezza/modulo13-sicurezza-dhcp-dns}
+
+\part{Pratica}
+\include{contenuti/parte6-pratica/modulo14-laboratorio}
+\include{contenuti/parte6-pratica/esercizi}
+
+\appendix
+\include{appendici/glossario}
+\include{appendici/materiale}
+\include{appendici/rfc}
+
+\end{document}

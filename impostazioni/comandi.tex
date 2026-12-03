@@ -1,0 +1,13 @@
+% Comandi per i rimandi interni. I numeri vengono calcolati da LaTeX, quindi
+% restano corretti anche se si aggiungono o spostano capitoli e sezioni.
+
+% \secref{destinazione}{sezione}: mostra il numero della sezione (es. 0.11)
+% e porta il lettore alla destinazione precisa.
+\newcommand{\secref}[2]{\hyperref[#1]{\ref*{#2}}}
+
+% \modref{destinazione}{modulo}: mostra "Modulo N".
+\newcommand{\modref}[2]{\hyperref[#1]{Modulo~\ref*{#2}}}
+
+% Rimandi del glossario: sezione o modulo, più la pagina.
+\newcommand{\glosssec}[2]{\hyperref[#1]{§\,\ref*{#2}}, p.~\pageref*{#1}}
+\newcommand{\glossmod}[2]{\hyperref[#1]{Mod.~\ref*{#2}}, p.~\pageref*{#1}}

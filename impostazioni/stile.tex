@@ -1,0 +1,66 @@
+% Aspetto del documento: caratteri, colori, intestazioni, codice, tabelle, collegamenti.
+
+% --- Caratteri -----------------------------------------------------------
+% TeX Gyre Pagella per il testo, TeX Gyre Heros per i titoli, DejaVu Sans Mono
+% per il codice. DejaVu fa da riserva per i simboli che mancano agli altri
+% (frecce, segni di spunta, simboli matematici nel testo).
+\directlua{luaotfload.add_fallback("riserva", {"DejaVuSans:mode=harf;", "DejaVuSansMono:mode=harf;"})}
+\setmainfont{texgyrepagella}[
+  Extension = .otf,
+  UprightFont = *-regular, BoldFont = *-bold,
+  ItalicFont = *-italic, BoldItalicFont = *-bolditalic,
+  RawFeature = {fallback=riserva}]
+\setsansfont{texgyreheros}[
+  Extension = .otf,
+  UprightFont = *-regular, BoldFont = *-bold,
+  ItalicFont = *-italic, BoldItalicFont = *-bolditalic,
+  RawFeature = {fallback=riserva}]
+\setmonofont{DejaVuSansMono}[
+  Extension = .ttf,
+  BoldFont = *-Bold, ItalicFont = *-Oblique, BoldItalicFont = *-BoldOblique,
+  Scale = MatchLowercase,
+  RawFeature = {fallback=riserva}]
+
+% Rientro dei nomi lunghi nel testo (vedi a-capo.lua).
+\directlua{dofile(kpse.find_file('impostazioni/a-capo.lua') or 'impostazioni/a-capo.lua')}
+
+% --- Colori --------------------------------------------------------------
+\definecolor{accento}{HTML}{1F5FAD}
+\definecolor{grigiocodice}{HTML}{F4F5F7}
+
+% --- Struttura -----------------------------------------------------------
+% Capitoli chiamati "Modulo"; sezioni numerate, sottosezioni no.
+\setlocalecaption{italian}{chapter}{Modulo}
+\setcounter{secnumdepth}{\sectionnumdepth}
+\setcounter{tocdepth}{\sectiontocdepth}
+\RedeclareSectionCommand[tocnumwidth=2.9em]{section}
+\addtokomafont{disposition}{\color{accento}}
+\addtokomafont{chapterprefix}{\mdseries}
+\pagestyle{scrheadings}
+\automark[section]{chapter}
+
+% --- Codice --------------------------------------------------------------
+\DefineVerbatimEnvironment{codice}{Verbatim}{
+  fontsize=\small,
+  breaklines, breakanywhere,
+  frame=leftline, framerule=2pt, rulecolor=\color{accento!60},
+  framesep=8pt, xleftmargin=4pt}
+
+% --- Tabelle, figure, liste ----------------------------------------------
+\AtBeginEnvironment{longtable}{\small}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\captionsetup{font=small, labelfont=bf}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setlength{\emergencystretch}{3em}
+
+% --- Collegamenti --------------------------------------------------------
+\hypersetup{
+  colorlinks = true,
+  linkcolor = accento,
+  urlcolor = accento!80!black,
+  pdftitle = {Dal bit all'alert},
+  pdfsubject = {Reti, protocolli e sicurezza per l'analista SOC},
+  pdfkeywords = {reti, DHCP, DNS, TLS, certificati, SOC},
+  bookmarksnumbered = true}

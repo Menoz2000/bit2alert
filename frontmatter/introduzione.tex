@@ -1,0 +1,32 @@
+\addchap{Introduzione}\label{cap:introduzione}
+
+Questa guida segue un pacchetto dal cavo fino all'alert di un SOC. Si parte dai \hyperref[mod:fondamenti-di-rete]{fondamenti di rete}: livelli, indirizzi, routing, trasporto, \hyperref[sec:firewall-segmentazione-e-controllo-d-accesso]{firewall}, \hyperref[sec:vpn-e-tunnel]{VPN} e \hyperref[sec:http-in-breve]{HTTP}. Poi i due servizi da cui dipende ogni connessione, \hyperref[mod:dhcp-il-problema-e-gli-attori]{DHCP} e \hyperref[mod:dns-lo-spazio-dei-nomi-e]{DNS}, smontati fino al singolo byte. Quindi la fiducia su cui si regge il traffico cifrato: \hyperref[mod:certificati-certification-authority-e-tls]{certificati, CA e TLS}. Infine il percorso completo \hyperref[mod:tutto-insieme-dal-cavo-alla-pagina]{dal cavo alla pagina web}, gli \hyperref[mod:sicurezza-di-dhcp-e-dns-attacchi]{attacchi visti da un SOC}, un \hyperref[mod:laboratorio-pratico]{laboratorio}, gli \hyperref[cap:esercizi-con-soluzioni]{esercizi} e un \hyperref[app:glossario]{glossario}. È pensata per chi si prepara a lavorare come analista: ogni argomento arriva fino a che cosa lascia nei log e a come si indaga.
+
+Ogni modulo parte dal concetto, scende fino ai byte nel pacchetto e chiude con un esempio. Domini e indirizzi degli esempi sono quelli riservati alla documentazione (example.com, 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32): sono illustrativi e non corrispondono a sistemi reali.
+
+\addsec{Come usare questa guida}
+
+\begin{itemize}
+\item \textbf{Collegamenti interni}: quando un paragrafo usa un concetto, una tecnologia o un protocollo spiegato in un'altra parte del documento, nel PDF la parola è un collegamento alla sezione che lo approfondisce. Lo stesso vale per i rimandi numerici, come \secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing} o \modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}. Per non appesantire il testo, il collegamento compare alla prima occorrenza in ogni sezione.
+\item \textbf{Glossario}: in fondo al documento, il \hyperref[app:glossario]{glossario} riassume ogni termine in una riga e indica sezione e pagina in cui è spiegato.
+\item \textbf{Percorsi di lettura}: per un ripasso da colloquio SOC bastano le sezioni \secref{sec:modelli-a-livelli-osi-e-tcp}{sec:modelli-a-livelli-osi-e-tcp}--\secref{sec:incapsulamento-e-decapsulamento}{sec:incapsulamento-e-decapsulamento}, \secref{sec:subnetting-passo-per-passo}{sec:subnetting-passo-per-passo}--\secref{sec:arp-e-neighbor-discovery}{sec:arp-e-neighbor-discovery}, \secref{sec:trasporto-porte-socket-e-multiplexing}{sec:trasporto-porte-socket-e-multiplexing}--\secref{sec:tcp-connessione-affidabilita-e-chiusura}{sec:tcp-connessione-affidabilita-e-chiusura}, il \modref{mod:dhcp-lo-scambio-dora-pacchetto-per}{mod:dhcp-lo-scambio-dora-pacchetto-per}, il \modref{mod:dns-una-risoluzione-passo-per-passo}{mod:dns-una-risoluzione-passo-per-passo}, il \modref{mod:tutto-insieme-dal-cavo-alla-pagina}{mod:tutto-insieme-dal-cavo-alla-pagina}, il \modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi} e gli \hyperref[cap:esercizi-con-soluzioni]{esercizi}. Per la sola sicurezza: \secref{sec:firewall-segmentazione-e-controllo-d-accesso}{sec:firewall-segmentazione-e-controllo-d-accesso}, \secref{sec:vpn-e-tunnel}{sec:vpn-e-tunnel}, \modref{mod:dnssec-e-dns-cifrato}{mod:dnssec-e-dns-cifrato}, \modref{mod:certificati-certification-authority-e-tls}{mod:certificati-certification-authority-e-tls} e \modref{mod:sicurezza-di-dhcp-e-dns-attacchi}{mod:sicurezza-di-dhcp-e-dns-attacchi}.
+\end{itemize}
+
+\addsec{Com'è organizzata}
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.56\textwidth}@{}}
+\toprule
+\textbf{Parte} & \textbf{Dove} & \textbf{Che cosa trovi} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+I. Fondamenti & \modref{mod:fondamenti-di-rete}{mod:fondamenti-di-rete} & Dal bit al pacchetto: livelli, Ethernet, IP, routing, ARP, ICMP, NAT, UDP, TCP, firewall, VPN, HTTP \\
+II. DHCP & Moduli \ref{mod:dhcp-il-problema-e-gli-attori}--\ref{mod:dhcp-ciclo-di-vita-del-lease} & Come un host ottiene indirizzo e parametri, messaggio per messaggio \\
+III. DNS & Moduli \ref{mod:dns-lo-spazio-dei-nomi-e}--\ref{mod:dnssec-e-dns-cifrato} & Dal nome all'indirizzo: risoluzione, messaggi, record, zone, posta, DNSSEC, DNS cifrato \\
+IV. Fiducia & \modref{mod:certificati-certification-authority-e-tls}{mod:certificati-certification-authority-e-tls} & Certificati, CA, PKI, TLS 1.3, firma digitale \\
+V. Sintesi e sicurezza & Moduli \ref{mod:tutto-insieme-dal-cavo-alla-pagina}--\ref{mod:sicurezza-di-dhcp-e-dns-attacchi} & Il percorso completo di una connessione; attacchi a DHCP e DNS, log e indagini \\
+VI. Pratica & \modref{mod:laboratorio-pratico}{mod:laboratorio-pratico} ed \hyperref[cap:esercizi-con-soluzioni]{esercizi} & Laboratorio e 36 esercizi con soluzione \\
+\end{longtable}
+}
